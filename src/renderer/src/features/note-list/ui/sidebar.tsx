@@ -1,6 +1,7 @@
 import { useT } from "@/shared/i18n/locale-store";
 import { CircleHelp, Download, Network, PenLine, Plus, Search, Settings } from "lucide-react";
 
+import { APP_HOTKEYS } from "@/shared/lib/hotkeys";
 import { shortcutLabel } from "@/shared/lib/shortcut";
 
 import { UpdateRow } from "./update-row";
@@ -59,7 +60,7 @@ export function Sidebar() {
             size="icon"
             variant="ghost"
             className="size-7"
-            title={t("설정 ({shortcut})", { shortcut: shortcutLabel("Mod+,") })}
+            title={t("설정 ({shortcut})", { shortcut: shortcutLabel(APP_HOTKEYS.settings) })}
             aria-label={t("설정")}
             onClick={() => useUiStore.getState().setSettingsOpen(true)}
           >

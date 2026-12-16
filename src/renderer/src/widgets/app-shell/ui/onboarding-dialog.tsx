@@ -3,8 +3,10 @@ import { useState } from "react";
 
 import { useT } from "@/shared/i18n/locale-store";
 import { useUiStore } from "@/entities/note/model/use-ui-store";
+import { APP_HOTKEYS } from "@/shared/lib/hotkeys";
 import { shortcutLabel } from "@/shared/lib/shortcut";
 import { Button } from "@/shared/ui/button";
+import { DialogHotkeys } from "@/shared/ui/dialog-hotkeys";
 
 export const ONBOARDED_KEY = "handy-writer:onboarded";
 
@@ -35,8 +37,8 @@ const buildSteps = (t: T) => [
   {
     title: t("찾기와 명령"),
     lines: [
-      t("{key} 로 글을 찾고, `>`를 입력하면 모든 명령을 이름으로 찾아 실행해요.", { key: shortcutLabel("Mod+K") }),
-      t("{shortcuts} 로 단축키를, {settings} 로 설정을 열어요.", { shortcuts: shortcutLabel("Mod+/"), settings: shortcutLabel("Mod+,") }),
+      t("{key} 로 글을 찾고, `>`를 입력하면 모든 명령을 이름으로 찾아 실행해요.", { key: shortcutLabel(APP_HOTKEYS.search) }),
+      t("{shortcuts} 로 단축키를, {settings} 로 설정을 열어요.", { shortcuts: shortcutLabel(APP_HOTKEYS.shortcuts), settings: shortcutLabel(APP_HOTKEYS.settings) }),
       t("글 목록에서 Cmd/Ctrl+클릭은 새 탭, Alt+클릭은 옆에 나란히 열기예요."),
     ],
   },
@@ -64,64 +66,65 @@ export function OnboardingDialog() {
   const render = (line: string) => line.split(/(`[^`]+`)/).map((part, i) => (part.startsWith("`") ? <code key={i} className="rounded bg-muted px-1 text-[0.9em]">{part.slice(1, -1)}</code> : part));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onMouseDown={close}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("Handy Writer 시작 안내")}
-        tabIndex={-1}
-        ref={(el) => el?.focus()}
-        className="w-full max-w-md space-y-4 rounded-xl border bg-card px-6 py-5 text-sm shadow-2xl outline-none"
-        onMouseDown={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") close();
-          else if (event.key === "ArrowRight" && !last) setStep(step + 1);
-          else if (event.key === "ArrowLeft" && step > 0) setStep(step - 1);
-        }}
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="flex items-center gap-1.5 text-base font-semibold">
-            <PenLine className="size-4" /> {t("Handy Writer 둘러보기")}
-          </h2>
-          <button type="button" aria-label={t("안내 닫기")} onClick={close} className="rounded p-1 text-muted-foreground hover:bg-accent">
-            <X className="size-4" />
-          </button>
-        </div>
-        <section aria-label={current.title} className="min-h-36 space-y-2">
-          <p className="text-xs text-muted-foreground">
-            {step + 1} / {STEPS.length}
-          </p>
-          <h3 className="text-lg font-semibold">{current.title}</h3>
-          <ul className="list-disc space-y-1.5 pl-5 leading-6">
-            {current.lines.map((line) => (
-              <li key={line}>{render(line)}</li>
-            ))}
-          </ul>
-        </section>
-        <div className="flex items-center gap-2">
-          <div className="flex gap-1" aria-hidden>
-            {STEPS.map((s, i) => (
-              <span key={s.title} className={`size-1.5 rounded-full ${i === step ? "bg-primary" : "bg-border"}`} />
-            ))}
+    <DialogHotkeys onEscape={close}>
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onMouseDown={close}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("Handy Writer 시작 안내")}
+          tabIndex={-1}
+          ref={(el) => el?.focus()}
+          className="w-full max-w-md space-y-4 rounded-xl border bg-card px-6 py-5 text-sm shadow-2xl outline-none"
+          onMouseDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowRight" && !last) setStep(step + 1);
+            else if (event.key === "ArrowLeft" && step > 0) setStep(step - 1);
+          }}
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-1.5 text-base font-semibold">
+              <PenLine className="size-4" /> {t("Handy Writer 둘러보기")}
+            </h2>
+            <button type="button" aria-label={t("안내 닫기")} onClick={close} className="rounded p-1 text-muted-foreground hover:bg-accent">
+              <X className="size-4" />
+            </button>
           </div>
-          <div className="ml-auto flex gap-2">
-            {step > 0 && (
-              <Button size="sm" variant="ghost" onClick={() => setStep(step - 1)}>
-                <ChevronLeft /> {t("이전")}
-              </Button>
-            )}
-            {last ? (
-              <Button size="sm" onClick={close}>
-                {t("시작하기")}
-              </Button>
-            ) : (
-              <Button size="sm" onClick={() => setStep(step + 1)}>
-                {t("다음")} <ChevronRight />
-              </Button>
-            )}
+          <section aria-label={current.title} className="min-h-36 space-y-2">
+            <p className="text-xs text-muted-foreground">
+              {step + 1} / {STEPS.length}
+            </p>
+            <h3 className="text-lg font-semibold">{current.title}</h3>
+            <ul className="list-disc space-y-1.5 pl-5 leading-6">
+              {current.lines.map((line) => (
+                <li key={line}>{render(line)}</li>
+              ))}
+            </ul>
+          </section>
+          <div className="flex items-center gap-2">
+            <div className="flex gap-1" aria-hidden>
+              {STEPS.map((s, i) => (
+                <span key={s.title} className={`size-1.5 rounded-full ${i === step ? "bg-primary" : "bg-border"}`} />
+              ))}
+            </div>
+            <div className="ml-auto flex gap-2">
+              {step > 0 && (
+                <Button size="sm" variant="ghost" onClick={() => setStep(step - 1)}>
+                  <ChevronLeft /> {t("이전")}
+                </Button>
+              )}
+              {last ? (
+                <Button size="sm" onClick={close}>
+                  {t("시작하기")}
+                </Button>
+              ) : (
+                <Button size="sm" onClick={() => setStep(step + 1)}>
+                  {t("다음")} <ChevronRight />
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </DialogHotkeys>
   );
 }
