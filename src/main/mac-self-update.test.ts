@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -107,5 +107,54 @@ describe.runIf(process.platform === "darwin")("맥에서 실제로 받아서 바
     const data = readFileSync(zip);
     const installer = createMacSelfInstaller({ bundlePath: installed, resourcesPath: join(root, "resources"), workDir: join(root, "work"), arch: "arm64", fetch: serve(data), quit: () => {} });
     await expect(installer.download({ version: "0.2.0", files: [{ url: "a-arm64.zip", sha512: sha512(data) }] }, () => {})).rejects.toThrow("서명");
+  });
+});
+
+/** 맥 전용 명령(ditto, xattr)을 흉내 내는 가짜를 만든다. ditto는 복사하는 순간 설치된 앱이 그대로 있는지 기록한다. */
+function fakeMacTools(root: string, { failCopy = false } = {}) {
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, "ditto"),
+    `#!/bin/bash\ncat "$CHECK_APP/marker.txt" > "$CHECK_LOG" 2>/dev/null || echo missing > "$CHECK_LOG"\n${failCopy ? 'mkdir -p "$2"; echo half > "$2/half.txt"; exit 1' : 'cp -R "$1" "$2"'}\n`,
+    { mode: 0o755 },
+  );
+  writeFileSync(join(bin, "xattr"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
+  return bin;
+}
+
+function swapFixture(options?: { failCopy?: boolean }) {
+  const root = mkdtempSync(join(tmpdir(), "hw-swap-sh-"));
+  const target = join(root, "Applications", "Handy Writer.app");
+  const next = join(root, "work", "Handy Writer.app");
+  mkdirSync(target, { recursive: true });
+  mkdirSync(next, { recursive: true });
+  writeFileSync(join(target, "marker.txt"), "0.1.0");
+  writeFileSync(join(next, "marker.txt"), "0.2.0");
+  const bin = fakeMacTools(root, options);
+  const log = join(root, "check.log");
+  const run = () =>
+    spawnSync("/bin/bash", ["-c", SWAP_SCRIPT, "swap", "999999", target, next, "0"], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CHECK_APP: target, CHECK_LOG: log },
+    });
+  return { root, target, next, log, run };
+}
+
+describe.runIf(process.platform !== "win32")("앱 바꿔 끼우기 스크립트", () => {
+  it("새 앱을 옆에 다 복사한 뒤에 바꾸므로, 복사하는 동안에도 원래 앱이 그 자리에 있다", () => {
+    const { root, target, next, log, run } = swapFixture();
+    expect(run().stdout.trim()).toBe("updated");
+    expect(readFileSync(log, "utf8").trim()).toBe("0.1.0");
+    expect(readFileSync(join(target, "marker.txt"), "utf8")).toBe("0.2.0");
+    expect(existsSync(next)).toBe(false);
+    expect(readdirSync(join(root, "Applications"))).toEqual(["Handy Writer.app"]);
+  });
+
+  it("복사에 실패하면 원래 앱을 그대로 두고 덜 만든 복사본을 지운다", () => {
+    const { root, target, run } = swapFixture({ failCopy: true });
+    expect(run().stdout.trim()).toBe("copy failed, kept current app");
+    expect(readFileSync(join(target, "marker.txt"), "utf8")).toBe("0.1.0");
+    expect(readdirSync(join(root, "Applications"))).toEqual(["Handy Writer.app"]);
   });
 });
