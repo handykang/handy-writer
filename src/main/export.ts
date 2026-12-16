@@ -1,5 +1,7 @@
 import { BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, net } from "electron";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { ASSET_SCHEME } from "../shared/attachments";
 import { isDocModel } from "../shared/docx-model";
@@ -30,11 +32,18 @@ function docxImageLoader(root: string): ImageLoader {
   };
 }
 
-/** 본문 HTML을 보이지 않는 창에 그려서 PDF로 뽑는다. 스크립트는 켜지 않는다. */
+/**
+ * 본문 HTML을 보이지 않는 창에 그려서 PDF로 뽑는다. 스크립트는 켜지 않는다.
+ * 그림을 넣은 HTML은 몇 MB가 되기 쉬워서 data: URL로 띄우면 Chromium의 URL 길이 제한(2MB)에 걸린다(ERR_INVALID_URL).
+ * 그래서 임시 폴더에 파일로 써서 띄우고, 다 뽑으면 지운다.
+ */
 async function renderPdf(html: string, layout: PageOptions) {
+  const dir = await mkdtemp(join(tmpdir(), "handy-writer-pdf-"));
+  const file = join(dir, "export.html");
   const win = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, contextIsolation: true } });
   try {
-    await win.loadURL(`data:text/html;charset=utf-8;base64,${Buffer.from(html).toString("base64")}`);
+    await writeFile(file, html, "utf8");
+    await win.loadFile(file);
     const numbered = layout.pageNumbers !== "none";
     return await win.webContents.printToPDF({
       printBackground: true,
@@ -50,6 +59,7 @@ async function renderPdf(html: string, layout: PageOptions) {
     });
   } finally {
     win.destroy();
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 }
 
