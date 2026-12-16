@@ -13,7 +13,9 @@ const png = fs.readFileSync(path.join(import.meta.dirname, "fixtures", "square.p
 
 const source = "---\ntags: [시험]\n---\n\n# 소제목\n\n본문 **굵게** 그리고 [[다른 글]]\n\n![[사진.png|그림|120]]\n\n- [x] 끝낸 일\n\n```ts\nconst a = 1;\n```\n";
 const longBody = Array.from({ length: 60 }, (_v, i) => `${i + 1}번째 문단입니다. 가나다라마바사 아자차카타파하 가나다라마바사 아자차카타파하 가나다라마바사 아자차카타파하 가나다라마바사 아자차카타파하.`).join("\n\n");
-const env = await launchApp({ open: "내글", files: { "내글.md": source, "긴글.md": `# 긴글\n\n${longBody}\n`, "attachments/사진.png": png } });
+// 그림이 커서 본문 HTML이 2MB를 넘는 글 (PNG 끝 뒤의 바이트는 브라우저가 무시한다)
+const bigPng = Buffer.concat([png, Buffer.alloc(3 * 1024 * 1024, 7)]);
+const env = await launchApp({ open: "내글", files: { "내글.md": source, "긴글.md": `# 긴글\n\n${longBody}\n`, "큰그림.md": "# 큰그림\n\n![[큰.png]]\n\n그림 아래 문단.\n", "attachments/사진.png": png, "attachments/큰.png": bigPng } });
 const { app, page, logs } = env;
 const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "hw-export-"));
 
@@ -131,6 +133,17 @@ assert((await dialog.getByLabel("글자 크기").inputValue()) === "10" && (awai
 await page.keyboard.press("Escape");
 await dialog.waitFor({ state: "detached" });
 assert(true, "Esc로 설정 창을 닫는다");
+
+// 그림이 커서 HTML이 2MB를 넘어도 PDF를 만든다 (data: URL 길이 제한에 걸리지 않는다).
+await page.click("nav[aria-label='글 목록'] >> text=큰그림");
+await page.waitForFunction(() => document.querySelector(".note-prose")?.textContent?.includes("그림 아래 문단"));
+fs.rmSync(path.join(outDir, "out.pdf"), { force: true }); // 앞에서 만든 파일로 통과하지 않게
+const bigPdf = await exportAs("pdf", "PDF");
+const bigBytes = fs.existsSync(bigPdf) ? fs.readFileSync(bigPdf) : Buffer.alloc(0);
+assert(bigBytes.subarray(0, 4).toString() === "%PDF", "큰 그림이 든 글도 PDF로 내보낸다");
+assert(!(await page.getByText("내보내지 못했어요").count()), "큰 그림이 든 글을 내보내도 오류가 없다");
+if (haveTools) assert(text(bigPdf).includes("그림 아래 문단"), "큰 그림 뒤의 본문도 PDF에 들어간다");
+fs.rmSync(bigPdf, { force: true });
 
 // 저장 창에서 취소하면 파일을 만들지 않는다.
 const cancelled = path.join(outDir, "cancelled.md");
