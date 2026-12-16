@@ -78,23 +78,35 @@ export async function downloadVerified(fetchImpl: FetchLike, url: string, dest: 
   }
 }
 
-/** 앱이 완전히 끝난 뒤 새 버전으로 바꾼다. 복사에 실패하면 원래 앱을 되돌린다. */
+/**
+ * 앱이 완전히 끝난 뒤 새 버전으로 바꾼다.
+ * 새 앱을 먼저 같은 폴더의 임시 이름(같은 디스크)으로 끝까지 복사한 다음, 이름만 바꿔서 교체한다.
+ * 수백 MB를 복사하는 동안에도 원래 앱이 그 자리에 그대로 있으니, 그사이 앱을 열어도
+ * "손상되었거나 완전하지 않다"는 덜 복사된 앱을 열지 않는다. 복사에 실패하면 원래 앱은 건드리지 않는다.
+ */
 export const SWAP_SCRIPT = `#!/bin/bash
 pid="$1"; target="$2"; next="$3"; relaunch="$4"
 for _ in $(seq 1 300); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+staging="$target.updating-$$"
 backup="$target.old-$$"
-if mv "$target" "$backup"; then
-  if ditto "$next" "$target"; then
-    xattr -cr "$target" 2>/dev/null
+rm -rf "$staging"
+if ! ditto "$next" "$staging"; then
+  rm -rf "$staging"
+  echo "copy failed, kept current app"
+else
+  # 내려받은 파일의 격리 표시를 지운다 (없으면 그냥 넘어간다).
+  xattr -cr "$staging" 2>/dev/null
+  if ! mv "$target" "$backup"; then
+    rm -rf "$staging"
+    echo "cannot move $target"
+  elif mv "$staging" "$target"; then
     rm -rf "$backup" "$next"
     echo "updated"
   else
-    rm -rf "$target"
     mv "$backup" "$target"
-    echo "copy failed, restored"
+    rm -rf "$staging"
+    echo "swap failed, restored"
   fi
-else
-  echo "cannot move $target"
 fi
 if [ "$relaunch" = "1" ]; then open "$target"; fi
 `;
