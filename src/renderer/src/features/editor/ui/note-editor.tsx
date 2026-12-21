@@ -426,6 +426,25 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
     setBlockMenu({ target, x: rect.left, y: rect.bottom + 4 });
   };
 
+  // 손잡이는 마우스로 가리킨 블록에만 붙으므로, 키보드는 Ctrl/Cmd+Alt+/ 로 커서가 있는 블록의 메뉴를 연다.
+  useEffect(() => {
+    if (!editor) return;
+    const dom = editor.view.dom;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== "Slash" || !event.altKey || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.isComposing) return;
+      const { $from } = editor.state.selection;
+      if ($from.depth < 1) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const target: BlockTarget = { pos: $from.before(1), node: $from.node(1) };
+      const caret = editor.view.coordsAtPos($from.pos);
+      selectBlock(editor, target);
+      setBlockMenu({ target, x: caret.left, y: caret.bottom + 4 });
+    };
+    dom.addEventListener("keydown", onKeyDown, true);
+    return () => dom.removeEventListener("keydown", onKeyDown, true);
+  }, [editor]);
+
   // 나란히 놓은 이미지 묶음을 우클릭하면 그룹 해제 메뉴가 뜬다.
   const [imageMenu, setImageMenu] = useState<{ pos: number; x: number; y: number } | null>(null);
   const openImageMenu = (event: React.MouseEvent<HTMLElement>) => {
@@ -599,9 +618,9 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
                 handleTarget.current = node ? { node, pos } : null;
               }}
             >
-              <div role="button" tabIndex={-1} aria-label={t("블록 메뉴")} className="block-handle" title={t("끌어서 옮기기 · 눌러서 블록 종류 바꾸기")} onClick={openBlockMenu}>
+              <button type="button" tabIndex={-1} aria-label={t("블록 메뉴")} aria-haspopup="menu" aria-keyshortcuts="Control+Alt+/" className="block-handle" title={t("끌어서 옮기기 · 눌러서 블록 종류 바꾸기")} onClick={openBlockMenu}>
                 <GripVertical className="size-4" />
-              </div>
+              </button>
             </DragHandle>
             <NotePathContext.Provider value={path}>
               <EditorContent editor={editor} />

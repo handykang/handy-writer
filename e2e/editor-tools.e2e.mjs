@@ -64,5 +64,42 @@ await page.locator(".note-prose p").first().click();
 await sleep(300);
 assert((await page.getByRole("toolbar", { name: "표 편집" }).count()) === 0, "표 밖에서는 막대가 숨는다");
 
+// 선택 서식 막대: 끌어서 고르는 동안에는 숨고, 손을 떼면 뜬다
+const formatBar = page.getByRole("toolbar", { name: "글자 서식" });
+const para = page.locator(".note-prose p", { hasText: "끝의 귤" }).first();
+const box = await para.boundingBox();
+await page.mouse.move(box.x + 2, box.y + box.height / 2);
+await page.mouse.down();
+await page.mouse.move(box.x + 40, box.y + box.height / 2, { steps: 5 });
+await sleep(600);
+assert((await formatBar.count()) === 0, "끌어서 고르는 동안(멈춰도) 서식 막대가 뜨지 않는다");
+await page.mouse.up();
+await formatBar.waitFor({ timeout: 3000 });
+assert(true, "손을 떼면 서식 막대가 뜬다");
+
+// Alt+F10: 막대로 포커스 이동, ←→로 이동, Esc로 글로 복귀
+await page.locator(".note-prose").focus();
+await page.keyboard.press("Alt+F10");
+await page.waitForFunction(() => document.activeElement?.closest("[role='toolbar'][aria-label='글자 서식']"));
+const firstLabel = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+assert(firstLabel === "블록 종류", `Alt+F10은 서식 막대의 첫 칸으로 간다 (${firstLabel})`);
+await page.keyboard.press("ArrowRight");
+const secondLabel = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+assert(secondLabel === "굵게", `→는 다음 칸으로 간다 (${secondLabel})`);
+await page.keyboard.press("Escape");
+await page.waitForFunction(() => !!document.activeElement?.closest(".ProseMirror"), null, { timeout: 3000 });
+assert(true, "Esc는 글로 포커스를 돌려준다");
+assert((await page.evaluate(() => String(window.getSelection()))).length > 0, "Esc 뒤에도 선택이 남아 있다");
+
+// 블록 손잡이는 버튼이고, 키보드는 Ctrl+Alt+/ 로 블록 메뉴를 연다
+await page.mouse.move(box.x + 10, box.y + box.height / 2);
+await page.locator("button.block-handle").waitFor({ state: "attached" });
+assert((await page.locator("button.block-handle[aria-label='블록 메뉴']").count()) === 1, "블록 손잡이는 이름 있는 button이다");
+await para.click();
+await page.keyboard.press("Control+Alt+/");
+await page.getByRole("menu").waitFor({ timeout: 3000 });
+assert(true, "Ctrl+Alt+/ 로 커서가 있는 블록의 메뉴가 열린다");
+await page.keyboard.press("Escape");
+
 assert(logs.length === 0, `콘솔 오류 없음 ${logs.join(" | ")}`);
 await env.close();

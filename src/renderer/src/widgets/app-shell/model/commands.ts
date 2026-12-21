@@ -120,6 +120,8 @@ export const EDITOR_SHORTCUTS: Array<{ keys: string; label: string }> = [
   { keys: "Mod+Alt+8", label: "블록을 코드 블록으로 바꾸기" },
   { keys: "Mod+Shift+↑↓", label: "블록을 위·아래로 옮기기" },
   { keys: "Mod+D", label: "블록 복제" },
+  { keys: "Mod+Alt+/", label: "커서가 있는 블록의 메뉴 열기" },
+  { keys: "Alt+F10", label: "선택한 글자의 서식 막대로 이동 (←→로 옮기고 Esc로 글로 돌아오기)" },
   { keys: "Mod+Shift+V", label: "서식 없이 붙여넣기" },
   { keys: "Mod+B", label: "굵게" },
   { keys: "Mod+I", label: "기울임" },
