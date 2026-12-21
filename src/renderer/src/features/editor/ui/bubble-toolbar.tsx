@@ -1,9 +1,9 @@
 import type { Editor } from "@tiptap/core";
-import { NodeSelection, TextSelection } from "@tiptap/pm/state";
+import { NodeSelection, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { Bold, Check, ChevronDown, Code, CornerDownLeft, Italic, ScanText, Strikethrough, WandSparkles } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAiStore } from "@/features/ai/model/use-ai-store";
 import { cn } from "@/shared/lib/utils";
@@ -12,6 +12,14 @@ import { useT } from "@/shared/i18n/locale-store";
 
 import { BLOCK_TYPES, blockShortcut, currentBlockType } from "../lib/block-types";
 import { isImageRow } from "../lib/image-row";
+import { trackPointerSelection, type PointerGate } from "../lib/pointer-gate";
+import { nextToolbarIndex } from "../lib/toolbar-keys";
+
+/**
+ * 서식 막대의 플러그인 키. tiptap은 키 문자열이 아니라 PluginKey 객체로 메타를 찾으므로,
+ * 막대를 강제로 띄우려면 이 키로 setMeta해야 한다 ("bubbleMenu" 문자열로는 닿지 않는다).
+ */
+const BUBBLE_KEY = new PluginKey("bubbleMenu");
 
 /** shortcut은 tiptap 기본 단축키 */
 const MARKS = [
@@ -71,7 +79,7 @@ function BlockTypeMenu({ editor }: { editor: Editor }) {
         }
       }
       // 선택 막대는 선택하고 잠깐 뒤에 뜬다. 그 전에 Tab을 눌러도 바로 띄워서 메뉴가 화면에 붙어 있게 한다.
-      editor.view.dispatch(tr.setMeta("bubbleMenu", "show"));
+      editor.view.dispatch(tr.setMeta(BUBBLE_KEY, "show"));
       setByKeyboard(true);
       setOpen(true);
     };
@@ -303,9 +311,82 @@ export function BubbleToolbar({ editor, ai = false }: { editor: Editor; ai?: boo
     },
   });
 
+  const barRef = useRef<HTMLDivElement>(null);
+  const gateRef = useRef<PointerGate | null>(null);
+
+  // 끌어서 고르는 동안에는 선택이 계속 바뀌므로 막대를 띄우지 않고, 손을 뗀 뒤에 한 번 띄운다.
+  const shouldShow = useCallback((props: Parameters<typeof shouldShowBubble>[0]) => !gateRef.current?.isDown() && shouldShowBubble(props), []);
+  useEffect(() => {
+    let timer = 0;
+    // 에디터는 브라우저의 선택을 조금 늦게 받아 오므로, 선택이 잡힐 때까지 잠깐 기다렸다가 띄운다.
+    const showWhenSettled = (tries: number) => {
+      if (editor.isDestroyed) return;
+      const { state, view } = editor;
+      if (state.selection.empty) {
+        if (tries > 0) timer = window.setTimeout(() => showWhenSettled(tries - 1), 30);
+        return;
+      }
+      const { ranges } = state.selection;
+      const from = Math.min(...ranges.map((range) => range.$from.pos));
+      const to = Math.max(...ranges.map((range) => range.$to.pos));
+      if (shouldShowBubble({ editor, element: view.dom, view, state, from, to })) view.dispatch(state.tr.setMeta(BUBBLE_KEY, "show"));
+    };
+    const gate = trackPointerSelection(editor.view.dom, () => showWhenSettled(10));
+    gateRef.current = gate;
+    return () => {
+      window.clearTimeout(timer);
+      gate.destroy();
+      gateRef.current = null;
+    };
+  }, [editor]);
+
+  const toolbarItems = () =>
+    [...(barRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])].filter((item) => !item.disabled && !item.closest("[role=menu],[role=dialog]"));
+
+  // Alt+F10: 선택한 채로 서식 막대로 키보드 포커스를 옮긴다. Esc로 글로 돌아온다.
+  useEffect(() => {
+    const dom = editor.view.dom;
+    let frame = 0;
+    const focusFirst = (tries: number) => {
+      const first = toolbarItems()[0];
+      if (first?.isConnected && getComputedStyle(first).visibility !== "hidden") first.focus();
+      else if (tries > 0) frame = window.requestAnimationFrame(() => focusFirst(tries - 1));
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "F10" || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+      if (editor.state.selection.empty) return;
+      event.preventDefault();
+      event.stopPropagation();
+      editor.view.dispatch(editor.state.tr.setMeta(BUBBLE_KEY, "show"));
+      focusFirst(20);
+    };
+    dom.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      dom.removeEventListener("keydown", onKeyDown, true);
+      window.cancelAnimationFrame(frame);
+    };
+  }, [editor]);
+
+  // 막대 안: 좌우 화살표로 칸을 옮기고, Esc로 글로 돌아간다. (열려 있는 메뉴·입력 창 안의 키는 그쪽에서 받는다)
+  const onToolbarKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (target.closest("[role=menu],[role=dialog]") || event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      editor.commands.focus();
+      return;
+    }
+    const items = toolbarItems();
+    const next = nextToolbarIndex(event.key, items.indexOf(target as HTMLButtonElement), items.length);
+    if (next === null) return;
+    event.preventDefault();
+    items[next]?.focus();
+  };
+
   return (
-    <BubbleMenu editor={editor} options={{ placement: "top" }} shouldShow={shouldShowBubble}>
-      <div className="flex items-center gap-0.5 rounded-lg border bg-card p-1 shadow-lg">
+    <BubbleMenu editor={editor} pluginKey={BUBBLE_KEY} options={{ placement: "top" }} shouldShow={shouldShow}>
+      <div ref={barRef} role="toolbar" aria-label={t("글자 서식")} aria-keyshortcuts="Alt+F10" onKeyDown={onToolbarKeyDown} className="flex items-center gap-0.5 rounded-lg border bg-card p-1 shadow-lg">
         <BlockTypeMenu editor={editor} />
         <span aria-hidden className="mx-0.5 h-5 w-px bg-border" />
         {MARKS.map(({ name, label, shortcut, icon: Icon, toggle }) => (
