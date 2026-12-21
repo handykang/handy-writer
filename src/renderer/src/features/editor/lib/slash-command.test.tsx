@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { filterSlashEntries } from "./slash-command";
+import { filterSlashEntries, rankSlashEntries } from "./slash-command";
 
 const templateEntry = (name: string, id: string) => ({ title: name, description: "템플릿 블록", keywords: [id, "template", "템플릿"], icon: null, run: () => {} });
 

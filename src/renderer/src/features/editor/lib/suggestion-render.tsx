@@ -8,6 +8,8 @@ import { SuggestionList, type SuggestionListHandle } from "../ui/suggestion-list
 export interface SuggestionItem<T> {
   id: string;
   title: string;
+  /** 제목에서 검색어와 맞은 글자 위치 */
+  highlight?: number[];
   description?: string;
   icon?: ReactNode;
   payload: T;
