@@ -26,6 +26,7 @@ import { useTemplateDialogStore } from "@/entities/template/model/use-template-d
 import { useTemplateStore } from "@/entities/template/model/use-template-store";
 import { t } from "@/shared/i18n/locale-store";
 
+import { choseongOf, fuzzyMatch } from "./fuzzy-rank";
 import { createSuggestionRender, type SuggestionItem } from "./suggestion-render";
 
 type Run = (editor: Editor, range: Range) => void;
@@ -184,16 +185,45 @@ function templateEntries(): SlashEntry[] {
   }));
 }
 
-export function filterSlashEntries(query: string, extra: SlashEntry[] = []) {
+export interface RankedSlashEntry {
+  entry: SlashEntry;
+  /** 화면에 보이는 제목에서 검색어와 맞은 글자 위치 (강조용) */
+  highlight: number[];
+}
+
+const displayTitle = (entry: SlashEntry) => (entry.literal ? entry.title : t(entry.title));
+
+/** 키워드는 흩어진 글자가 아니라 이어진 낱말로만 맞춘다. 초성만 쓴 검색어는 키워드의 초성 앞부분과도 맞춘다. */
+function keywordScore(keyword: string, needle: string): number {
+  if (keyword === needle) return 40;
+  if (keyword.startsWith(needle)) return 30;
+  if (keyword.includes(needle)) return 16;
+  const initials = [...keyword].map(choseongOf).join("");
+  if ([...needle].every((ch) => /[ㄱ-ㅎ]/.test(ch)) && initials.startsWith(needle)) return 20;
+  return 0;
+}
+
+/** 검색어로 항목을 걸러 점수순으로 늘어놓는다. 점수가 같으면 원래 순서를 지킨다. 검색어가 없으면 원래 순서 그대로. */
+export function rankSlashEntries(query: string, extra: SlashEntry[] = []): RankedSlashEntry[] {
   const all = [...ENTRIES, ...extra];
   const needle = query.trim().toLowerCase();
-  if (!needle) return all;
-  return all.filter(
-    (entry) =>
-      entry.title.toLowerCase().includes(needle) ||
-      (!entry.literal && t(entry.title).toLowerCase().includes(needle)) ||
-      entry.keywords.some((keyword) => keyword.includes(needle)),
-  );
+  if (!needle) return all.map((entry) => ({ entry, highlight: [] }));
+
+  const ranked: { item: RankedSlashEntry; score: number; order: number }[] = [];
+  all.forEach((entry, order) => {
+    const shown = fuzzyMatch(needle, displayTitle(entry));
+    const raw = entry.literal ? null : fuzzyMatch(needle, entry.title);
+    const titleScore = Math.max(shown?.score ?? 0, raw?.score ?? 0) * 2;
+    const keyword = Math.max(0, ...entry.keywords.map((k) => keywordScore(k, needle)));
+    const score = Math.max(titleScore, keyword);
+    if (score === 0) return;
+    ranked.push({ item: { entry, highlight: shown?.indices ?? [] }, score, order });
+  });
+  return ranked.sort((x, y) => y.score - x.score || x.order - y.order).map((r) => r.item);
+}
+
+export function filterSlashEntries(query: string, extra: SlashEntry[] = []) {
+  return rankSlashEntries(query, extra).map((r) => r.entry);
 }
 
 export const SlashCommand = Extension.create({
@@ -210,9 +240,10 @@ export const SlashCommand = Extension.create({
         allow: ({ state, range }) =>
           !state.selection.$from.parent.type.spec.code && !/^\/\s/.test(state.doc.textBetween(range.from, range.to, "\n", "\uFFFC")),
         items: ({ query }) =>
-          filterSlashEntries(query, templateEntries()).map((entry) => ({
+          rankSlashEntries(query, templateEntries()).map(({ entry, highlight }) => ({
             id: `${entry.title}:${entry.description}`,
-            title: entry.literal ? entry.title : t(entry.title),
+            title: displayTitle(entry),
+            highlight,
             description: entry.literal ? entry.description : t(entry.description),
             icon: entry.icon,
             payload: entry.run,
