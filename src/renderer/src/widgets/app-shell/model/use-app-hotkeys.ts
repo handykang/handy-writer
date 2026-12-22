@@ -5,6 +5,7 @@ import { useWorkspaceStore } from "@/entities/note/model/use-workspace-store";
 import { toggleSplit } from "@/features/note-tabs/ui/tab-bar";
 import { api } from "@/shared/api/handy-api";
 import { APP_HOTKEYS, TAB_INDEX_HOTKEYS } from "@/shared/lib/hotkeys";
+import { unlockAudioContext } from "@/shared/lib/typewriter-sound";
 
 import { saveAndCommit } from "./save-commit";
 
@@ -31,6 +32,11 @@ function historyNote() {
 
 /** 찾기 창·메뉴·대화상자가 열려 있으면 그쪽의 Esc가 먼저다 */
 const overlayOpen = () => document.querySelector("[role=dialog], [role=menu], [role=search], [role=listbox]") !== null;
+
+/** 집중 모드가 화면에 켜져 있는지 */
+const focusOn = () => ui().focusMode && ui().view === "editor";
+/** 타자기 조명 모드가 화면에 켜져 있는지 (app-shell의 lampMode와 같은 조건) */
+const lampOn = () => ui().typewriterLampMode && ui().view === "editor" && ws().activePath !== null;
 
 const togglePalette = () => ui().setPaletteOpen(!ui().paletteOpen);
 
@@ -79,11 +85,19 @@ const HOTKEYS: UseHotkeyDefinition[] = [
   { hotkey: APP_HOTKEYS.reopenTab, callback: () => void ws().reopenClosedTab(), options: { enabled: hasRoot } },
   { hotkey: APP_HOTKEYS.pastePlain, callback: () => void api.app.pasteAsPlainText(), options: { enabled: () => hasRoot() && isEditable(document.activeElement) } },
   { hotkey: APP_HOTKEYS.focusMode, callback: () => ui().toggleFocusMode(), options: { enabled: () => hasRoot() && ws().activePath !== null } },
-  // 집중 모드에서 Esc로 나간다. 다른 창이 그 Esc로 닫히기 전에(캡처 단계) 봐야 닫힌 뒤에 집중 모드까지 꺼 버리지 않는다.
+  {
+    hotkey: APP_HOTKEYS.lampMode,
+    callback: () => (unlockAudioContext(), ui().toggleTypewriterLampMode()),
+    options: { enabled: () => hasRoot() && ws().activePath !== null },
+  },
+  // 집중 모드·타자기 조명 모드에서 Esc로 나간다. 다른 창이 그 Esc로 닫히기 전에(캡처 단계) 봐야 닫힌 뒤에 모드까지 꺼 버리지 않는다.
   {
     hotkey: "Escape",
-    callback: () => ui().setFocusMode(false),
-    options: { enabled: () => ui().focusMode && ui().view === "editor" && !overlayOpen(), preventDefault: false },
+    callback: () => {
+      if (focusOn()) ui().setFocusMode(false);
+      if (lampOn()) ui().setTypewriterLampMode(false);
+    },
+    options: { enabled: () => (focusOn() || lampOn()) && !overlayOpen(), preventDefault: false },
   },
 ];
 

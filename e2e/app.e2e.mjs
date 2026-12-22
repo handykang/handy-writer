@@ -79,6 +79,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.keyboard.press("Enter");
   await page.keyboard.type("/콜");
   await page.waitForSelector("[role='listbox'] [role='option']");
+  const slashA11y = await page.evaluate(() => {
+    const editor = document.querySelector(".ProseMirror");
+    const active = editor?.getAttribute("aria-activedescendant");
+    const option = active ? document.getElementById(active) : null;
+    return { controls: document.getElementById(editor?.getAttribute("aria-controls") ?? "")?.getAttribute("role"), selected: option?.getAttribute("aria-selected"), role: option?.getAttribute("role"), marks: document.querySelectorAll("[role='listbox'] mark").length };
+  });
+  assert(slashA11y.controls === "listbox" && slashA11y.role === "option" && slashA11y.selected === "true", "슬래시 메뉴가 aria-controls·aria-activedescendant로 에디터와 이어진다");
+  assert(slashA11y.marks > 0, "슬래시 메뉴가 맞은 글자를 강조한다");
   await page.screenshot({ path: path.join(OUT, "2-slash.png") });
   await page.keyboard.press("Enter");
   await sleep(300);

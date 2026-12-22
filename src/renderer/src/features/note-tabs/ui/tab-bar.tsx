@@ -1,5 +1,5 @@
 import { intlLocale, t, useT } from "@/shared/i18n/locale-store";
-import { Columns2, Flame, PanelRight, X } from "lucide-react";
+import { Columns2, Flame, LampDesk, PanelRight, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -11,6 +11,7 @@ import { noteExcerpt } from "@/shared/lib/note-excerpt";
 import { api } from "@/shared/api/handy-api";
 import { APP_HOTKEYS } from "@/shared/lib/hotkeys";
 import { shortcutLabel } from "@/shared/lib/shortcut";
+import { unlockAudioContext } from "@/shared/lib/typewriter-sound";
 import { cn } from "@/shared/lib/utils";
 import { ContextMenu, type MenuItem } from "@/shared/ui/context-menu";
 
@@ -126,6 +127,7 @@ export function TabBar() {
       </div>
       <ReadAloudButton />
       <FocusModeButton />
+      <TypewriterLampButton />
       <RightPanelToggle />
       {preview.state && <TabPreviewCard {...preview.state} name={nameOf(preview.state.path)} />}
       {menu && <ContextMenu x={menu.x} y={menu.y} label={t("탭 메뉴")} items={menuItems(menu.path)} onClose={() => setMenu(null)} />}
@@ -163,6 +165,25 @@ function FocusModeButton() {
       className="group/focus flex w-9 shrink-0 items-center justify-center border-l text-muted-foreground transition-colors hover:bg-orange-500/10 hover:text-orange-500"
     >
       <Flame className="size-4 transition-transform group-hover/focus:scale-110 group-hover/focus:fill-orange-400/40 group-hover/focus:drop-shadow-[0_0_4px_rgba(249,115,22,0.6)]" />
+    </button>
+  );
+}
+
+/** 타자기 조명 모드로 바로 들어가는 램프 버튼. */
+function TypewriterLampButton() {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      aria-label={t("타자기 조명 모드")}
+      title={t("타자기 조명 모드 — 레일 램프와 따뜻한 조명으로 글에 몰입해요 ({shortcut})", { shortcut: shortcutLabel("Mod+Shift+L") })}
+      onClick={() => {
+        unlockAudioContext();
+        useUiStore.getState().setTypewriterLampMode(true);
+      }}
+      className="group/lamp flex w-9 shrink-0 items-center justify-center border-l text-muted-foreground transition-colors hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400"
+    >
+      <LampDesk className="size-4 transition-transform group-hover/lamp:scale-110 group-hover/lamp:drop-shadow-[0_0_5px_rgba(245,158,11,0.6)]" />
     </button>
   );
 }

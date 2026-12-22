@@ -19,6 +19,7 @@ export const APP_HOTKEYS = {
   prevTab: "Control+Shift+Tab",
   split: "Mod+\\",
   focusMode: "Mod+Shift+D",
+  lampMode: "Mod+Shift+L",
   pastePlain: "Mod+Shift+V",
   sidebar: "Mod+Alt+[BracketLeft]",
   rightPanel: "Mod+Alt+[BracketRight]",

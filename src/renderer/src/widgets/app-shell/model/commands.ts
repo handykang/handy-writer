@@ -8,6 +8,7 @@ import { useWorkspaceStore } from "@/entities/note/model/use-workspace-store";
 import { toggleSplit } from "@/features/note-tabs/ui/tab-bar";
 import { koreanToolsOn, t } from "@/shared/i18n/locale-store";
 import { APP_HOTKEYS } from "@/shared/lib/hotkeys";
+import { unlockAudioContext } from "@/shared/lib/typewriter-sound";
 import { saveAndCommit } from "./save-commit";
 
 const ui = () => useUiStore.getState();
@@ -88,6 +89,7 @@ export function buildCommands(): Command[] {
 
     // 보기
     { id: "view.focus", group: "보기", title: "집중 모드 켜기·끄기", shortcut: APP_HOTKEYS.focusMode, keywords: ["focus", "zen", "타자기", "방해 금지", "전체 화면", "typewriter", "distraction free", "fullscreen"], enabled: hasNote, run: () => (toEditor(), ui().toggleFocusMode()) },
+    { id: "view.typewriter-lamp", group: "보기", title: "타자기 조명 모드 켜기·끄기", shortcut: APP_HOTKEYS.lampMode, keywords: ["lamp", "typewriter", "타자기", "조명", "램프", "집중", "focus", "alhora", "소리", "sound"], enabled: hasNote, run: () => (toEditor(), unlockAudioContext(), ui().toggleTypewriterLampMode()) },
     { id: "view.outline", group: "보기", title: "목차 보이기·숨기기", keywords: ["outline"], run: () => ui().toggleOutline() },
     { id: "view.outline-pin", group: "보기", title: "목차 펼친 채로 고정·해제", keywords: ["outline", "pin", "고정", "펼치기"], run: () => ui().setOutlinePinned(!ui().outlinePinned) },
     { id: "view.sidebar", group: "보기", title: "왼쪽 사이드바 보이기·숨기기", shortcut: APP_HOTKEYS.sidebar, keywords: ["sidebar", "글 목록", "note list"], run: () => ui().toggleSidebar() },
@@ -121,6 +123,8 @@ export const EDITOR_SHORTCUTS: Array<{ keys: string; label: string }> = [
   { keys: "Mod+Alt+8", label: "블록을 코드 블록으로 바꾸기" },
   { keys: "Mod+Shift+↑↓", label: "블록을 위·아래로 옮기기" },
   { keys: "Mod+D", label: "블록 복제" },
+  { keys: "Mod+Alt+/", label: "커서가 있는 블록의 메뉴 열기" },
+  { keys: "Alt+F10", label: "선택한 글자의 서식 막대로 이동 (←→로 옮기고 Esc로 글로 돌아오기)" },
   { keys: "Mod+Shift+V", label: "서식 없이 붙여넣기" },
   { keys: "Mod+B", label: "굵게" },
   { keys: "Mod+I", label: "기울임" },

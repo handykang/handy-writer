@@ -1,5 +1,5 @@
 import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { Search } from "lucide-react";
 
@@ -32,6 +32,7 @@ export function SuggestionList<T>({
   items,
   command,
   query,
+  editor,
   ref,
 }: SuggestionProps<SuggestionItem<T>, SuggestionItem<T>> & { ref?: Ref<SuggestionListHandle> }) {
   const t = useT();
@@ -40,6 +41,31 @@ export function SuggestionList<T>({
   const byKeyboard = useRef(false);
 
   useEffect(() => setSelected(0), [items]);
+
+  const listId = useId();
+  const optionId = (index: number) => `${listId}-option-${index}`;
+  const activeId = items.length > 0 ? optionId(Math.min(selected, items.length - 1)) : undefined;
+
+  // 포커스는 글 안에 남아 있으니, 열린 목록과 지금 고른 항목을 에디터에 알려 준다.
+  useEffect(() => {
+    const dom = editor.view.dom;
+    dom.setAttribute("aria-haspopup", "listbox");
+    dom.setAttribute("aria-expanded", "true");
+    if (items.length > 0) {
+      dom.setAttribute("aria-controls", listId);
+      if (activeId) dom.setAttribute("aria-activedescendant", activeId);
+    } else {
+      dom.removeAttribute("aria-controls");
+      dom.removeAttribute("aria-activedescendant");
+    }
+  }, [editor, items.length, listId, activeId]);
+
+  useEffect(() => {
+    const dom = editor.view.dom;
+    return () => {
+      for (const name of ["aria-haspopup", "aria-expanded", "aria-controls", "aria-activedescendant"]) dom.removeAttribute(name);
+    };
+  }, [editor]);
 
   // 키보드로 옮겼을 때만 스크롤을 따라간다(마우스로 가리킨 항목은 이미 보이는 곳이다).
   useEffect(() => {
@@ -105,10 +131,11 @@ export function SuggestionList<T>({
         <span className="truncate">{query ? query : t("입력해서 찾기")}</span>
         <span className="ml-auto shrink-0">{t("{count}개", { count: items.length })}</span>
       </div>
-      <div ref={listRef} className="relative max-h-72 overflow-y-auto p-1" role="listbox">
+      <div ref={listRef} id={listId} className="relative max-h-72 overflow-y-auto p-1" role="listbox">
         {items.map((item, index) => (
           <button
             key={item.id}
+            id={optionId(index)}
             type="button"
             role="option"
             aria-selected={index === selected}
@@ -123,12 +150,27 @@ export function SuggestionList<T>({
           >
             {item.icon && <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">{item.icon}</span>}
             <span className="flex min-w-0 flex-col">
-              <span className="truncate">{item.title}</span>
+              <span className="truncate">{highlighted(item.title, item.highlight)}</span>
               {item.description && <span className="truncate text-xs text-muted-foreground">{item.description}</span>}
             </span>
           </button>
         ))}
       </div>
     </div>
+  );
+}
+
+/** 검색어와 맞은 글자를 굵게 보여 준다. */
+function highlighted(title: string, positions: number[] | undefined): ReactNode {
+  if (!positions || positions.length === 0) return title;
+  const marked = new Set(positions);
+  return [...title].map((char, index) =>
+    marked.has(index) ? (
+      <mark key={index} className="bg-transparent font-semibold text-foreground">
+        {char}
+      </mark>
+    ) : (
+      char
+    ),
   );
 }

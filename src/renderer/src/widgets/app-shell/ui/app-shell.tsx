@@ -1,4 +1,4 @@
-import { Download, FilePlus2, FolderOpen, Minimize2, PanelLeft, PenLine, Settings, Sparkles } from "lucide-react";
+import { Download, FilePlus2, FolderOpen, Minimize2, PanelLeft, PenLine, Settings, Sparkles, Type, Volume2, VolumeX } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "sonner";
 
@@ -12,6 +12,9 @@ import { api } from "@/shared/api/handy-api";
 import { flushAll, unsavedPaths } from "@/shared/lib/pending-saves";
 import { useAppHotkeys } from "../model/use-app-hotkeys";
 import { APP_HOTKEYS } from "@/shared/lib/hotkeys";
+import { useSoundSettings } from "@/shared/lib/sound-settings";
+import { typewriterToggleSound } from "@/shared/lib/sounds/typewriter";
+import { unlockAudioContext } from "@/shared/lib/typewriter-sound";
 import { shortcutLabel } from "@/shared/lib/shortcut";
 import { DraftDialog } from "@/features/draft/ui/draft-dialog";
 import { LogPanel } from "@/features/log/ui/log-panel";
@@ -106,6 +109,8 @@ export function AppShell() {
   const manuscriptFolder = useUiStore((state) => state.manuscriptFolder);
   const helpOpen = useUiStore((state) => state.helpOpen);
   const focusMode = useUiStore((state) => state.focusMode && state.view === "editor");
+  const lampMode = useUiStore((state) => state.typewriterLampMode && state.view === "editor" && Boolean(activePath));
+  const immersive = focusMode || lampMode;
   const sidebarOpen = useUiStore((state) => state.sidebarOpen);
   const logOpen = useLogStore((state) => state.open);
   const activeName = useWorkspaceStore((state) => state.notes.find((note) => note.path === state.activePath)?.name);
@@ -138,6 +143,12 @@ export function AppShell() {
     toast(translateNow("집중 모드예요. Esc 또는 {shortcut}로 나가요.", { shortcut: shortcutLabel(APP_HOTKEYS.focusMode) }), { id: "focus-mode", duration: 2500 });
   }, [focusMode]);
 
+  // 타자기 조명 모드: 켜면 안내를 한 번 띄운다. (Esc로 나가는 것은 useAppHotkeys)
+  useEffect(() => {
+    if (!lampMode) return;
+    toast(translateNow("타자기 조명 모드예요. Esc 또는 {shortcut}로 나가요.", { shortcut: shortcutLabel(APP_HOTKEYS.lampMode) }), { id: "typewriter-lamp-mode", duration: 2500 });
+  }, [lampMode]);
+
   // 창이 좁으면 오른쪽 패널을 저절로 접고, 다시 넓어지면 펼친다.
   useEffect(() => {
     const onResize = () => useUiStore.getState().setNarrow(window.innerWidth < NARROW_WINDOW);
@@ -158,7 +169,7 @@ export function AppShell() {
 
   return (
     <div className="flex h-screen">
-      {!focusMode && (sidebarOpen ? <Sidebar /> : <SidebarRail />)}
+      {!immersive && (sidebarOpen ? <Sidebar /> : <SidebarRail />)}
       <main className="relative flex min-w-0 flex-1 flex-col">
         {focusMode && (
           <button
@@ -171,15 +182,16 @@ export function AppShell() {
             <Minimize2 className="size-3.5" /> {t("집중 모드 끄기")}
           </button>
         )}
+        {lampMode && <TypewriterLampControls />}
         {view === "graph" ? (
           <GraphView />
         ) : (
           <>
-            {!focusMode && <TabBar />}
+            {!immersive && <TabBar />}
             <EditorArea
               main={
                 <>
-                  {outlineOpen && !focusMode && activePath && <OutlinePanel />}
+                  {outlineOpen && !immersive && activePath && <OutlinePanel />}
                   {activePath && activeName !== undefined ? <NoteEditor key={activePath} path={activePath} name={activeName} /> : <EmptyEditor />}
                 </>
               }
@@ -188,7 +200,7 @@ export function AppShell() {
         )}
         {logOpen && <LogPanel />}
       </main>
-      {view === "editor" && rightPanelOpen && !focusMode && <RightPanel />}
+      {view === "editor" && rightPanelOpen && !immersive && <RightPanel />}
       <CommandPalette />
       <TemplateDialogs />
       {draftOpen && <DraftDialog />}
@@ -227,6 +239,72 @@ function SidebarRail() {
         className="mt-auto flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
       >
         <Settings className="size-4" />
+      </button>
+    </div>
+  );
+}
+
+/** 타자기 조명 모드 우상단 플로팅 컨트롤: 타자기 서체 · 소리 · 나가기 */
+function TypewriterLampControls() {
+  const t = useT();
+  const lampFont = useUiStore((s) => s.typewriterLampFont);
+  const lampTyping = useSoundSettings((s) => s.lampTyping);
+
+  const toggleSound = () => {
+    const next = !lampTyping;
+    useSoundSettings.getState().setLampTyping(next);
+    if (next && unlockAudioContext()) {
+      try {
+        typewriterToggleSound.play({ volume: 0.55 });
+      } catch {
+        // 오디오 오류는 조용히 무시한다.
+      }
+    }
+  };
+
+  return (
+    <div
+      role="toolbar"
+      aria-label={t("타자기 조명 모드")}
+      className="absolute top-3 right-4 z-30 flex items-center gap-0.5 rounded-full bg-background/60 p-1 text-foreground/80 shadow-[0_2px_12px_rgb(0_0_0/0.12),inset_0_0_0_1px_rgb(128_128_128/0.2)] backdrop-blur-md opacity-60 transition-[opacity,background-color] duration-200 focus-within:bg-background/85 focus-within:opacity-100 hover:bg-background/85 hover:opacity-100 dark:bg-white/8 dark:text-amber-50/85 dark:shadow-[0_2px_12px_rgb(0_0_0/0.35),inset_0_0_0_1px_rgb(255_255_255/0.14)] dark:hover:bg-white/14"
+    >
+      <button
+        type="button"
+        aria-label={t("타자기 서체")}
+        aria-pressed={lampFont}
+        title={lampFont ? t("기본 서체로 바꾸기") : t("타자기 서체로 바꾸기")}
+        onClick={() => useUiStore.getState().toggleTypewriterLampFont()}
+        className={
+          lampFont
+            ? "flex size-7 items-center justify-center rounded-full bg-amber-500/20 text-amber-800 transition-transform active:scale-[0.96] dark:bg-amber-400/20 dark:text-amber-200"
+            : "flex size-7 items-center justify-center rounded-full text-foreground/65 transition-transform hover:bg-accent/70 hover:text-foreground active:scale-[0.96]"
+        }
+      >
+        <Type className="size-3.5" />
+      </button>
+      <button
+        type="button"
+        aria-label={t("타자기 소리")}
+        aria-pressed={lampTyping}
+        title={lampTyping ? t("타자기 소리 끄기") : t("타자기 소리 켜기")}
+        onClick={toggleSound}
+        className={
+          lampTyping
+            ? "flex size-7 items-center justify-center rounded-full bg-amber-500/20 text-amber-800 transition-transform active:scale-[0.96] dark:bg-amber-400/20 dark:text-amber-200"
+            : "flex size-7 items-center justify-center rounded-full text-foreground/65 transition-transform hover:bg-accent/70 hover:text-foreground active:scale-[0.96]"
+        }
+      >
+        {lampTyping ? <Volume2 className="size-3.5" /> : <VolumeX className="size-3.5" />}
+      </button>
+      <span aria-hidden className="mx-0.5 h-3.5 w-px bg-border/80" />
+      <button
+        type="button"
+        aria-label={t("타자기 조명 모드 끄기")}
+        title={t("타자기 조명 모드 끄기 (Esc 또는 {shortcut})", { shortcut: shortcutLabel("Mod+Shift+L") })}
+        onClick={() => useUiStore.getState().setTypewriterLampMode(false)}
+        className="flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-foreground/80 transition-transform hover:bg-accent/70 hover:text-foreground active:scale-[0.96]"
+      >
+        <Minimize2 className="size-3.5" /> {t("나가기")}
       </button>
     </div>
   );
