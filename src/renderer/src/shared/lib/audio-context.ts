@@ -78,11 +78,21 @@ export function getAudioContext(): AudioContext | null {
       window.AudioContext ??
       (window as unknown as { webkitAudioContext?: AudioContextCtor }).webkitAudioContext;
     if (!Ctor) return null;
-    context = new Ctor();
+    try {
+      context = new Ctor();
+    } catch {
+      return null;
+    }
   }
   // Browsers may refuse outside a user gesture. Players call this from
   // pointer and key handlers first, so a later call finds it running.
-  if (context.state === "suspended") void context.resume().catch(() => undefined);
+  if (context.state === "suspended") {
+    try {
+      void context.resume().catch(() => undefined);
+    } catch {
+      return null;
+    }
+  }
   return context;
 }
 

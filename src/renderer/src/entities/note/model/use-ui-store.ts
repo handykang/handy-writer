@@ -56,6 +56,8 @@ const SIDEBAR_OPEN_KEY = "handy-writer:sidebar-open";
 const TAB_PER_CLICK_KEY = "handy-writer:tab-per-click";
 const FOCUS_DIM_KEY = "handy-writer:focus-dim";
 const TYPEWRITER_KEY = "handy-writer:typewriter";
+const TYPEWRITER_LAMP_KEY = "handy-writer:typewriter-lamp-mode";
+const TYPEWRITER_LAMP_FONT_KEY = "handy-writer:typewriter-lamp-font";
 
 /** 집중 모드 설정은 기본 켜짐이고 이 컴퓨터에 기억한다. */
 function readFlag(key: string, fallback = true) {
@@ -113,6 +115,10 @@ interface UiState {
   focusDim: boolean;
   /** 집중 모드에서 커서 줄을 화면 가운데에 둔다 (타자기 스크롤) */
   typewriter: boolean;
+  /** 타자기 조명 모드: 하단 레일 램프가 커서를 따라 비추고 줄을 레일 위로 고정한다 */
+  typewriterLampMode: boolean;
+  /** 타자기 조명 모드에서 타자기 느낌 서체를 쓴다 (이 컴퓨터에 기억) */
+  typewriterLampFont: boolean;
   /** 사이드바 옆의 목차 패널 */
   outlineOpen: boolean;
   /** 떠 있는 목차를 마우스를 올리지 않아도 전체가 펼쳐진 채로 둔다 (이 컴퓨터에 기억) */
@@ -163,6 +169,10 @@ interface UiState {
   toggleFocusMode: () => void;
   setFocusDim: (on: boolean) => void;
   setTypewriter: (on: boolean) => void;
+  setTypewriterLampMode: (on: boolean) => void;
+  toggleTypewriterLampMode: () => void;
+  setTypewriterLampFont: (on: boolean) => void;
+  toggleTypewriterLampFont: () => void;
   toggleOutline: () => void;
   setOutlinePinned: (pinned: boolean) => void;
   setDraftOpen: (open: boolean) => void;
@@ -202,6 +212,8 @@ export const useUiStore = create<UiState>((set) => ({
   focusMode: false,
   focusDim: readFlag(FOCUS_DIM_KEY),
   typewriter: readFlag(TYPEWRITER_KEY),
+  typewriterLampMode: readFlag(TYPEWRITER_LAMP_KEY, false),
+  typewriterLampFont: readFlag(TYPEWRITER_LAMP_FONT_KEY, true),
   outlineOpen: true,
   outlinePinned: readFlag(OUTLINE_PINNED_KEY, false),
   tabPerClick: readFlag(TAB_PER_CLICK_KEY),
@@ -245,8 +257,23 @@ export const useUiStore = create<UiState>((set) => ({
   setManuscriptFolder: (manuscriptFolder) => set({ manuscriptFolder }),
   setStatsOpen: (statsOpen) => set({ statsOpen }),
   setHelpOpen: (helpOpen, feature) => set({ helpOpen, helpFeature: helpOpen ? (feature ?? null) : null }),
-  setFocusMode: (focusMode) => set({ focusMode }),
-  toggleFocusMode: () => set((state) => ({ focusMode: !state.focusMode })),
+  setFocusMode: (focusMode) =>
+    set(() => {
+      if (focusMode) {
+        saveFlag(TYPEWRITER_LAMP_KEY, false);
+        return { focusMode: true, typewriterLampMode: false };
+      }
+      return { focusMode: false };
+    }),
+  toggleFocusMode: () =>
+    set((state) => {
+      const next = !state.focusMode;
+      if (next) {
+        saveFlag(TYPEWRITER_LAMP_KEY, false);
+        return { focusMode: true, typewriterLampMode: false };
+      }
+      return { focusMode: false };
+    }),
   setFocusDim: (focusDim) => {
     saveFlag(FOCUS_DIM_KEY, focusDim);
     set({ focusDim });
@@ -255,6 +282,26 @@ export const useUiStore = create<UiState>((set) => ({
     saveFlag(TYPEWRITER_KEY, typewriter);
     set({ typewriter });
   },
+  setTypewriterLampMode: (typewriterLampMode) => {
+    saveFlag(TYPEWRITER_LAMP_KEY, typewriterLampMode);
+    set(typewriterLampMode ? { typewriterLampMode: true, focusMode: false } : { typewriterLampMode: false });
+  },
+  toggleTypewriterLampMode: () =>
+    set((state) => {
+      const next = !state.typewriterLampMode;
+      saveFlag(TYPEWRITER_LAMP_KEY, next);
+      return next ? { typewriterLampMode: true, focusMode: false } : { typewriterLampMode: false };
+    }),
+  setTypewriterLampFont: (typewriterLampFont) => {
+    saveFlag(TYPEWRITER_LAMP_FONT_KEY, typewriterLampFont);
+    set({ typewriterLampFont });
+  },
+  toggleTypewriterLampFont: () =>
+    set((state) => {
+      const next = !state.typewriterLampFont;
+      saveFlag(TYPEWRITER_LAMP_FONT_KEY, next);
+      return { typewriterLampFont: next };
+    }),
   toggleOutline: () => set((state) => ({ outlineOpen: !state.outlineOpen })),
   setOutlinePinned: (outlinePinned) => {
     saveFlag(OUTLINE_PINNED_KEY, outlinePinned);

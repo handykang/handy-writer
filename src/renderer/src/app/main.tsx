@@ -10,6 +10,7 @@ import { startDraftRunSync } from "@/features/draft/model/use-draft-run";
 import { startLogSync } from "@/entities/log/model/use-log-store";
 import { startAiSync } from "@/features/ai/model/use-ai-store";
 import { startIndexSync } from "@/entities/note-index/model/use-note-index-store";
+import { useUiStore } from "@/entities/note/model/use-ui-store";
 import { useWorkspaceStore } from "@/entities/note/model/use-workspace-store";
 import { startAppearanceSync } from "@/shared/lib/appearance";
 import { SoundProvider } from "@/shared/lib/sound";
@@ -47,10 +48,12 @@ function App() {
 
   const effects = useSoundSettings((state) => state.effects);
   const typing = useSoundSettings((state) => state.typing);
+  const lampTyping = useSoundSettings((state) => state.lampTyping);
+  const lampMode = useUiStore((state) => state.typewriterLampMode && state.view === "editor");
   const volume = useSoundSettings((state) => state.volume);
 
   return (
-    <SoundProvider enabled={effects || typing} volume={volume}>
+    <SoundProvider enabled={effects || typing || (lampMode && lampTyping)} volume={volume}>
       <AppShell />
       <Toaster position="bottom-right" />
     </SoundProvider>

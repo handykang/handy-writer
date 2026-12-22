@@ -7,6 +7,7 @@ import { useUiStore } from "@/entities/note/model/use-ui-store";
 import { useWorkspaceStore } from "@/entities/note/model/use-workspace-store";
 import { toggleSplit } from "@/features/note-tabs/ui/tab-bar";
 import { koreanToolsOn, t } from "@/shared/i18n/locale-store";
+import { unlockAudioContext } from "@/shared/lib/typewriter-sound";
 import { saveAndCommit } from "./save-commit";
 
 const ui = () => useUiStore.getState();
@@ -87,6 +88,7 @@ export function buildCommands(): Command[] {
 
     // 보기
     { id: "view.focus", group: "보기", title: "집중 모드 켜기·끄기", shortcut: "Mod+Shift+D", keywords: ["focus", "zen", "타자기", "방해 금지", "전체 화면", "typewriter", "distraction free", "fullscreen"], enabled: hasNote, run: () => (toEditor(), ui().toggleFocusMode()) },
+    { id: "view.typewriter-lamp", group: "보기", title: "타자기 조명 모드 켜기·끄기", shortcut: "Mod+Shift+L", keywords: ["lamp", "typewriter", "타자기", "조명", "램프", "집중", "focus", "alhora", "소리", "sound"], enabled: hasNote, run: () => (toEditor(), unlockAudioContext(), ui().toggleTypewriterLampMode()) },
     { id: "view.outline", group: "보기", title: "목차 보이기·숨기기", keywords: ["outline"], run: () => ui().toggleOutline() },
     { id: "view.outline-pin", group: "보기", title: "목차 펼친 채로 고정·해제", keywords: ["outline", "pin", "고정", "펼치기"], run: () => ui().setOutlinePinned(!ui().outlinePinned) },
     { id: "view.sidebar", group: "보기", title: "왼쪽 사이드바 보이기·숨기기", shortcut: "Mod+Alt+[", keywords: ["sidebar", "글 목록", "note list"], run: () => ui().toggleSidebar() },
