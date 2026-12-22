@@ -25,6 +25,7 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { playEffect, useSoundSettings } from "@/shared/lib/sound-settings";
 import { copySound } from "@/shared/lib/sounds/copy";
+import { unlockAudioContext } from "@/shared/lib/typewriter-sound";
 
 /** 설정창 왼쪽 목차의 한 칸 */
 interface NavItem {
@@ -322,6 +323,17 @@ export function SettingsDialog() {
                 </div>
                 <Check label={t("지금 쓰는 문단만 진하게")} checked={ui.focusDim} onChange={ui.setFocusDim} hint={t("나머지 문단은 옅게 보여요. 글 내용은 그대로예요.")} />
                 <Check label={t("타자기 스크롤")} checked={ui.typewriter} onChange={ui.setTypewriter} hint={t("쓰는 줄이 늘 화면 가운데쯤에 있게 글이 따라 올라가요.")} />
+                <p className="text-xs text-muted-foreground">{t("Esc로 나가요.")}</p>
+              </div>
+              <div className="space-y-2 rounded-lg border p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium">{t("타자기 조명 모드")}</span>
+                  <Button size="sm" variant="outline" className="h-7" onClick={go(() => (unlockAudioContext(), ui.setTypewriterLampMode(true)))} disabled={!activePath}>
+                    {t("타자기 조명 모드 켜기 ({shortcut})", { shortcut: shortcutLabel("Mod+Shift+L") })}
+                  </Button>
+                </div>
+                <Check label={t("타자기 서체 사용")} checked={ui.typewriterLampFont} onChange={ui.setTypewriterLampFont} hint={t("따뜻한 조명 아래에서 타자기 느낌의 서체로 글을 써요.")} />
+                <Check label={t("타자기 타이핑 소리")} checked={sound.lampTyping} onChange={sound.setLampTyping} hint={t("키 타건음과 엔터 캐리지 리턴 벨 소리를 Web Audio로 합성해 들려줘요.")} />
                 <p className="text-xs text-muted-foreground">{t("Esc로 나가요.")}</p>
               </div>
             </Section>

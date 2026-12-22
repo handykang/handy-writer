@@ -50,7 +50,9 @@ import { NoteTitle } from "./note-title";
 import { SpellMenu } from "./spell-menu";
 import { sentenceAround, type SentenceRange } from "../lib/ai-polish";
 import { SpellPopover } from "./spell-popover";
-import { playTyping } from "@/shared/lib/sound-settings";
+import { isTypingSoundEnabled } from "@/shared/lib/sound-settings";
+import { classifyTypingKey, createTypingSoundGate, playTypewriterKey } from "@/shared/lib/typewriter-sound";
+import { TypewriterLampBackdrop, TypewriterLampForeground, useTypewriterLamp } from "./typewriter-lamp-overlay";
 
 const SPELL_HOVER_CLOSE_MS = 250;
 
@@ -107,7 +109,9 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
   const [findOpen, setFindOpen] = useState(false);
   const [spellTarget, setSpellTarget] = useState<SpellTarget | null>(null);
   const editorWidth = useUiStore((s) => s.editorWidth);
+  const editorRootRef = useRef<HTMLDivElement>(null);
   const columnRef = useRef<HTMLDivElement>(null);
+  const soundGateRef = useRef(createTypingSoundGate());
   // 마우스를 올려 띄운 제안 창은 마우스가 밑줄과 창을 모두 떠나면 잠시 뒤 닫는다.
   const spellCloseRef = useRef<number | undefined>(undefined);
   const cancelSpellClose = () => window.clearTimeout(spellCloseRef.current);
@@ -160,10 +164,17 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
     editorProps: {
       attributes: { class: "note-prose", spellcheck: "false" },
       handleDOMEvents: {
-        // 글자가 들어갈 때만 소리를 낸다. 한글 조합 중에도 나고, 자동 저장이나 붙여넣기는 조용하다.
-        beforeinput: (_view, event) => {
-          const { inputType } = event as InputEvent;
-          if (inputType === "insertText" || inputType === "insertCompositionText") playTyping();
+        // keydown 기준으로 타건음을 재생하고 IME 조합 중 중복 입력·자동 저장·붙여넣기를 거른다.
+        keydown: (_view, event) => {
+          const ui = useUiStore.getState();
+          const isLamp = isMain && ui.typewriterLampMode && ui.view === "editor";
+          if (!isTypingSoundEnabled(isLamp)) return false;
+          const kind = classifyTypingKey(event);
+          if (!kind) return false;
+          if (kind === "return" && document.querySelector("[role='listbox']")) return false;
+          const isComposing = event.isComposing || event.key === "Process" || event.keyCode === 229;
+          if (!soundGateRef.current.shouldPlay(kind, { code: event.code, isComposing, repeat: event.repeat })) return false;
+          playTypewriterKey(kind, { repeat: event.repeat, lampMode: isLamp });
           return false;
         },
       },
@@ -466,6 +477,10 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
   const focusMode = useUiStore((state) => state.focusMode && isMain);
   const focusDim = useUiStore((state) => state.focusDim);
   const typewriter = useUiStore((state) => state.typewriter);
+  // 타자기 조명 모드: 하단 레일 램프가 커서를 따라 이동하고 줄을 레일 위로 고정한다.
+  const lampMode = useUiStore((state) => state.typewriterLampMode && state.view === "editor" && isMain);
+  const lampFont = useUiStore((state) => state.typewriterLampFont);
+  useTypewriterLamp({ editor, enabled: lampMode, rootRef: editorRootRef, columnRef });
   useEffect(() => {
     if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(FOCUS_REFRESH, true));
   }, [editor, focusMode, focusDim]);
@@ -597,15 +612,33 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
 
   // @container: 글 칸이 좁아지면(분할 화면, 좁은 창) 아래 막대에서 덜 중요한 항목부터 숨긴다.
   return (
-    <div className="@container relative flex h-full min-h-0 flex-col">
+    <div
+      ref={editorRootRef}
+      className={cn(
+        "@container relative flex h-full min-h-0 flex-col",
+        lampMode && "typewriter-lamp-surface",
+        lampMode && lampFont && "typewriter-lamp-font",
+      )}
+    >
+      {lampMode && <TypewriterLampBackdrop />}
       {findOpen && <FindBar editor={editor} onClose={() => setFindOpen(false)} />}
       {/* 글 칸이 화면보다 넓게 정해져 있으면 양옆 너비 손잡이가 칸 밖으로 조금 나가 가로 스크롤이 생기므로 가로는 숨긴다. */}
-      <div data-note-scroller className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto" onScroll={onScroll}>
-        <div ref={columnRef} data-note-column className={cn("relative mx-auto w-full px-12 pt-14", focusMode ? "pb-[50vh]" : "pb-40")} style={{ maxWidth: editorWidth }}>
-          <EditorWidthHandles columnRef={columnRef} />
-          <NoteTitle path={path} name={name} onEnter={focusBodyStart} />
-          {/* 집중 모드에서는 태그·속성을 옅게 하고, 마우스를 올리면 보인다. */}
-          <div className={cn(focusMode && "opacity-0 transition-opacity focus-within:opacity-100 hover:opacity-100")}>
+      <div data-note-scroller className="relative z-10 min-h-0 flex-1 overflow-x-hidden overflow-y-auto" onScroll={onScroll}>
+        <div
+          ref={columnRef}
+          data-note-column
+          className={cn(
+            "relative mx-auto w-full px-12",
+            lampMode ? "pt-[60vh] pb-[34vh]" : focusMode ? "pt-14 pb-[50vh]" : "pt-14 pb-40",
+          )}
+          style={{ maxWidth: editorWidth }}
+        >
+          {!lampMode && <EditorWidthHandles columnRef={columnRef} />}
+          <div className={cn(lampMode && "opacity-35 transition-opacity focus-within:opacity-100 hover:opacity-100")}>
+            <NoteTitle path={path} name={name} onEnter={focusBodyStart} />
+          </div>
+          {/* 집중·타자기 조명 모드에서는 태그·속성을 숨기고, 마우스를 올리면 보인다. */}
+          <div className={cn((focusMode || lampMode) && "opacity-0 transition-opacity focus-within:opacity-100 hover:opacity-100")}>
           <NoteTags path={path} frontmatter={frontmatter} getText={() => editor.getText({ blockSeparator: "\n\n" })} onAdd={(tags) => addTagsRef.current(tags)}>
             <PropertiesToggle frontmatter={frontmatter} open={propertiesOpen} onToggle={toggleProperties} />
           </NoteTags>
@@ -629,9 +662,10 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
           </div>
         </div>
       </div>
+      {lampMode && <TypewriterLampForeground />}
       <BubbleToolbar editor={editor} ai={isMain} />
       <ImageRowBar editor={editor} />
-      <ScrollPeek columnRef={columnRef} />
+      {!lampMode && <ScrollPeek columnRef={columnRef} />}
       {imageMenu && (
         <ContextMenu
           x={imageMenu.x}
@@ -663,7 +697,13 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
       )}
       {/* 떠 있는 목차와 겹치지 않게 아래 막대 바로 위에 띄운다. */}
       {conflict && <ConflictBar mine={serializeNote(frontmatterRef.current, toMarkdown())} theirs={conflict.theirs} onResolve={resolveConflict} />}
-      <footer className={cn("flex min-w-0 items-center gap-3 border-t px-6 py-1.5 text-xs whitespace-nowrap text-muted-foreground transition-opacity @max-[28rem]:gap-1.5 @max-[28rem]:px-3 [&>*]:shrink-0", focusMode && "opacity-25 focus-within:opacity-100 hover:opacity-100")}>
+      <footer
+        className={cn(
+          "flex min-w-0 items-center gap-3 border-t px-6 py-1.5 text-xs whitespace-nowrap text-muted-foreground transition-opacity @max-[28rem]:gap-1.5 @max-[28rem]:px-3 [&>*]:shrink-0",
+          focusMode && "opacity-25 focus-within:opacity-100 hover:opacity-100",
+          lampMode && "absolute inset-x-0 bottom-0 z-30 border-t-0 bg-transparent text-foreground/80 opacity-0 focus-within:opacity-100 hover:opacity-100",
+        )}
+      >
         <TextCount editor={editor} goal={parseGoal(frontmatter)} onGoalChange={changeGoal} />
         <PageCount estimate={pages} shown={pageBreaksShown} onToggle={togglePageBreaks} />
         {isMain && <WritingToday />}
