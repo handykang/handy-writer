@@ -9,6 +9,20 @@ export const ROOT = path.resolve(import.meta.dirname, "..");
 export const OUT = path.join(ROOT, "test-results");
 fs.mkdirSync(OUT, { recursive: true });
 
+/**
+ * 누르는 키와 화면 표기를 플랫폼에 맞춘다. 앱 단축키의 Mod는 맥에서 ⌘(Meta), 그 밖에서 Ctrl이다.
+ * 탭 옮기기(Ctrl+Tab)는 맥에서도 Ctrl이므로 MOD를 쓰지 않는다.
+ */
+export const IS_MAC = process.platform === "darwin";
+export const MOD = IS_MAC ? "Meta" : "Control";
+/** 글 맨 앞·맨 끝으로 가는 키 (맥에는 Ctrl+Home·End가 없다) */
+export const DOC_START = IS_MAC ? "Meta+ArrowUp" : "Control+Home";
+export const DOC_END = IS_MAC ? "Meta+ArrowDown" : "Control+End";
+/** CDP Input.dispatchKeyEvent의 modifiers 값 (Ctrl 2, Meta 4) */
+export const MOD_CDP = IS_MAC ? 4 : 2;
+/** 화면에 보이는 단축키 글자: 맥은 mac, 그 밖은 other */
+export const shortcutText = ({ mac, other }) => (IS_MAC ? mac : other);
+
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createReporter() {

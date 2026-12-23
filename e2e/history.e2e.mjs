@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const v1 = "# 일기\n\n오늘은 비가 왔다.\n\n산책을 못 했다.\n";
@@ -80,7 +80,7 @@ assert(fs.readFileSync(file, "utf8") === v2, "되돌리면 파일이 그 버전 
 assert((await page.getByRole("dialog", { name: "변경 기록" }).count()) === 0, "되돌리면 기록 창이 닫힌다");
 assert((await page.locator(".note-prose").innerText()).includes("산책을 못 했다."), "에디터도 되돌린 내용을 보여준다");
 
-await page.keyboard.press("Control+Shift+H");
+await page.keyboard.press(`${MOD}+Shift+H`);
 await view.waitFor();
 await page.keyboard.press("Escape");
 await sleep(200);

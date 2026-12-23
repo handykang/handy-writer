@@ -2,7 +2,7 @@
 // 먼저 `pnpm build`가 필요하다. 리눅스에서는 `xvfb-run -a pnpm test:e2e:tab-preview`
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const env = await launchApp({
@@ -16,7 +16,7 @@ const { page, logs } = env;
 const tree = page.getByRole("navigation", { name: "글 목록", exact: true });
 
 // 다른 글을 새 탭으로 열었다가 원래 글로 돌아온다
-await tree.getByText("긴 제목의 다른 글").click({ modifiers: ["Control"] });
+await tree.getByText("긴 제목의 다른 글").click({ modifiers: [MOD] });
 await sleep(300);
 await page.getByRole("tab", { name: "지금 글" }).click();
 await sleep(300);

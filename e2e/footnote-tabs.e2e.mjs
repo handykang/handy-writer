@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const files = {
@@ -46,7 +46,7 @@ assert(saved.includes("[^1]: 첫 각주 내용") && saved.includes("[^출처]: �
 
 // ── 탭 ──
 assert(JSON.stringify(await tabNames()) === '["각주"]', "연 글이 탭으로 보인다");
-await tree.getByText("자료", { exact: true }).click({ modifiers: ["Control"] });
+await tree.getByText("자료", { exact: true }).click({ modifiers: [MOD] });
 await sleep(300);
 assert(JSON.stringify(await tabNames()) === '["자료"]', "Ctrl+클릭은 지금 탭을 바꾼다 (누르면 새 탭으로 여는 기본 설정일 때)");
 await tree.getByText("각주", { exact: true }).click();
@@ -56,7 +56,7 @@ assert(JSON.stringify(await tabNames()) === '["자료","각주","셋째"]' && (a
 await tree.getByText("자료", { exact: true }).click();
 await sleep(200);
 assert(JSON.stringify(await tabNames()) === '["자료","각주","셋째"]' && (await activeTab()) === "자료", "이미 열려 있는 글을 누르면 그 탭으로 옮겨 간다");
-await page.keyboard.press("Control+1");
+await page.keyboard.press(`${MOD}+1`);
 await sleep(200);
 assert((await activeTab()) === "자료", "Ctrl+1은 첫 탭");
 await page.keyboard.press("Control+Tab");
@@ -68,11 +68,11 @@ await sleep(200);
 assert((await activeTab()) === "셋째", "Ctrl+Shift+Tab은 이전 탭 (처음에서 끝으로)");
 await page.locator(".note-prose").click();
 // Playwright의 키 입력(CDP)은 before-input-event를 거치지 않으므로 실제 키보드처럼 창에 입력을 보낸다.
-await app.evaluate(({ BrowserWindow }) => {
+await app.evaluate(({ BrowserWindow }, modifier) => {
   const wc = BrowserWindow.getAllWindows()[0].webContents;
-  wc.sendInputEvent({ type: "keyDown", keyCode: "W", modifiers: ["control"] });
-  wc.sendInputEvent({ type: "keyUp", keyCode: "W", modifiers: ["control"] });
-});
+  wc.sendInputEvent({ type: "keyDown", keyCode: "W", modifiers: [modifier] });
+  wc.sendInputEvent({ type: "keyUp", keyCode: "W", modifiers: [modifier] });
+}, MOD.toLowerCase());
 await sleep(400);
 assert(JSON.stringify(await tabNames()) === '["자료","각주"]' && (await activeTab()) === "각주", `Ctrl+W는 창이 아니라 지금 탭을 닫고 옆 탭을 연다 (${await tabNames()})`);
 await tabs.getByRole("button", { name: "자료 탭 닫기" }).click();
@@ -96,7 +96,7 @@ await page.keyboard.press("End");
 await page.keyboard.type(" 옆에서 고침");
 await sleep(1200);
 assert(read("셋째.md").includes("세 번째 글. 옆에서 고침"), "옆 에디터에서 고친 내용도 저장된다");
-await page.keyboard.press("Control+f");
+await page.keyboard.press(`${MOD}+f`);
 await sleep(300);
 assert((await side.getByRole("search").count()) === 1 && (await page.getByRole("search").count()) === 1, "Ctrl+F는 마지막으로 만진 쪽 에디터에서만 열린다");
 await page.keyboard.press("Escape");
@@ -108,10 +108,10 @@ assert((await activeTab()) === "셋째" && (await side.getAttribute("aria-label"
 await tree.getByText("자료 모음", { exact: true }).click();
 await sleep(500);
 assert((await activeTab()) === "자료 모음" && (await side.getAttribute("aria-label")).includes("셋째"), "오른쪽 글을 가운데에서 열면 서로 자리를 바꾼다");
-await page.keyboard.press("Control+\\");
+await page.keyboard.press(`${MOD}+\\`);
 await sleep(300);
 assert((await side.count()) === 0, "Ctrl+\\로 분할 화면을 닫는다");
-await page.keyboard.press("Control+\\");
+await page.keyboard.press(`${MOD}+\\`);
 await sleep(300);
 assert((await side.count()) === 1, "Ctrl+\\로 옆 탭을 다시 띄운다");
 

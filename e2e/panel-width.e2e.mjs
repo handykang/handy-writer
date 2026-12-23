@@ -3,7 +3,7 @@
 // 먼저 `pnpm build`가 필요하다. 리눅스에서는 `xvfb-run -a pnpm test:e2e:panel-width`
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, MOD, OUT, shortcutText, sleep } from "./helpers.mjs";
 
 const { assert, ok } = createReporter();
 const env = await launchApp({ open: "글", files: { "글.md": "# 글\n\n본문\n" } });
@@ -48,13 +48,13 @@ await page.mouse.move(hb.x + hb.width / 2, hb.y + 305);
 await sleep(600);
 const hint = page.getByRole("tooltip").filter({ hasText: "크기 조정" });
 const hintText = (await hint.count()) ? await hint.innerText() : "";
-assert(hintText.includes("닫기") && hintText.includes("Ctrl+Alt+]") && hintText.includes("드래그"), `올려 두면 닫기·크기 조정 안내와 단축키가 보인다 (${hintText.replace(/\n/g, " / ")})`);
+assert(hintText.includes("닫기") && hintText.includes(shortcutText({ mac: "⌥⌘]", other: "Ctrl+Alt+]" })) && hintText.includes("드래그"), `올려 두면 닫기·크기 조정 안내와 단축키가 보인다 (${hintText.replace(/\n/g, " / ")})`);
 await page.screenshot({ path: path.join(OUT, "panel-hint.png") });
 await page.mouse.down();
 await page.mouse.up();
 await sleep(300);
 assert((await page.locator(right).count()) === 0, "가장자리를 그냥 누르면 오른쪽 패널이 접힌다");
-await page.keyboard.press("Control+Alt+BracketRight");
+await page.keyboard.press(`${MOD}+Alt+BracketRight`);
 await sleep(300);
 assert((await widthOf(right)) === saved, "Ctrl/Cmd+Alt+]로 다시 펼치면 너비는 그대로다");
 
@@ -68,10 +68,10 @@ assert((await page.locator(sidebar).count()) === 0 && (await page.getByRole("but
 await page.getByRole("button", { name: "사이드바 열기" }).click();
 await sleep(300);
 assert((await page.locator(sidebar).count()) === 1, "여는 버튼으로 다시 펼친다");
-await page.keyboard.press("Control+Alt+BracketLeft");
+await page.keyboard.press(`${MOD}+Alt+BracketLeft`);
 await sleep(300);
 assert((await page.locator(sidebar).count()) === 0, "Ctrl/Cmd+Alt+[로 사이드바를 접는다");
-await page.keyboard.press("Control+Alt+BracketLeft");
+await page.keyboard.press(`${MOD}+Alt+BracketLeft`);
 await sleep(300);
 await page.screenshot({ path: path.join(OUT, "panel-width.png") });
 

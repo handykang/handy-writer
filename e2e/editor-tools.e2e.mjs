@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const source = "# 제목\n\n사과와 배, 그리고 사과.\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n끝의 사과\n";
@@ -17,7 +17,7 @@ assert(/자 · 약 1분/.test(await count.innerText()), `글자 수가 보인다
 
 // 찾기
 await page.locator(".note-prose").click();
-await page.keyboard.press("Control+f");
+await page.keyboard.press(`${MOD}+f`);
 const bar = page.getByRole("search", { name: "글 안에서 찾기" });
 await bar.waitFor();
 assert(await bar.getByLabel("찾을 말").evaluate((el) => el === document.activeElement), "Ctrl+F는 찾는 칸에 포커스를 둔다");
@@ -96,7 +96,7 @@ await page.mouse.move(box.x + 10, box.y + box.height / 2);
 await page.locator("button.block-handle").waitFor({ state: "attached" });
 assert((await page.locator("button.block-handle[aria-label='블록 메뉴']").count()) === 1, "블록 손잡이는 이름 있는 button이다");
 await para.click();
-await page.keyboard.press("Control+Alt+/");
+await page.keyboard.press(`${MOD}+Alt+/`);
 await page.getByRole("menu").waitFor({ timeout: 3000 });
 assert(true, "Ctrl+Alt+/ 로 커서가 있는 블록의 메뉴가 열린다");
 await page.keyboard.press("Escape");

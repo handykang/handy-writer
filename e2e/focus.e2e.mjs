@@ -1,13 +1,12 @@
 // 집중 모드(화면 정리, 현재 문단 강조, 타자기 스크롤)를 실제 앱에서 확인한다.
 // 먼저 `pnpm build`가 필요하다. 리눅스에서는 `xvfb-run -a pnpm test:e2e:focus`
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, DOC_END, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
 import path from "node:path";
 
 const { assert } = createReporter();
 const paragraphs = Array.from({ length: 40 }, (_v, i) => `${i + 1}번째 문단입니다. 집중해서 글을 쓰는 중이에요. 문단마다 조금 길게 이어서 씁니다.`);
 const env = await launchApp({ open: "집중", files: { "집중.md": paragraphs.join("\n\n") + "\n", "다른 글.md": "다른 글\n" } });
 const { page, logs } = env;
-const mod = "Control";
 const waitFor = async (check, tries = 40) => {
   for (let i = 0; i < tries && !(await check()); i++) await sleep(100);
   return check();
@@ -24,7 +23,7 @@ const caretOffset = () =>
 assert((await dimmed()) === 0, "평소에는 문단을 옅게 하지 않는다");
 await page.locator(".note-prose p").nth(4).click();
 await sleep(150);
-await page.keyboard.press(`${mod}+Shift+D`);
+await page.keyboard.press(`${MOD}+Shift+D`);
 
 // ── 화면 정리 ──
 assert(await waitFor(async () => (await page.locator("nav[aria-label='글 목록']").count()) === 0), "집중 모드에서는 사이드바가 사라진다");
@@ -53,7 +52,7 @@ assert(moved.length === 1 && moved[0] !== "5번째", `커서를 옮기면 진한
 await page.screenshot({ path: path.join(OUT, "focus-mode.png") });
 
 // ── 타자기 스크롤: 키보드로 움직이면 커서 줄이 가운데쯤에 온다 ──
-await page.keyboard.press(`${mod}+End`);
+await page.keyboard.press(DOC_END);
 await sleep(400);
 const atEnd = await caretOffset();
 assert(Math.abs(atEnd.top - atEnd.height * 0.45) < 40, `글 끝에서도 커서 줄이 가운데쯤에 있다 (${Math.round(atEnd.top)} / ${Math.round(atEnd.height)})`);
@@ -78,14 +77,14 @@ await sleep(400);
 assert(Math.abs((await scroller.evaluate((el) => el.scrollTop)) - scrollBefore) < 4 && clickedBox !== null, "마우스로 누르면 화면이 움직이지 않는다");
 
 // ── 찾기 창이 열려 있을 때 Esc는 찾기만 닫는다 ──
-await page.keyboard.press(`${mod}+f`);
+await page.keyboard.press(`${MOD}+f`);
 await page.getByRole("search", { name: "글 안에서 찾기" }).waitFor();
 await page.keyboard.press("Escape");
 await page.getByRole("search", { name: "글 안에서 찾기" }).waitFor({ state: "detached" });
 assert((await page.locator("nav[aria-label='글 목록']").count()) === 0, "찾기 창을 Esc로 닫아도 집중 모드는 그대로다");
 
 // ── 설정 ──
-await page.keyboard.press(`${mod}+,`);
+await page.keyboard.press(`${MOD}+,`);
 const settings = page.getByRole("dialog", { name: "설정" });
 await settings.waitFor();
 await settings.getByLabel("지금 쓰는 문단만 진하게").uncheck();
@@ -110,13 +109,13 @@ assert((await page.evaluate(() => localStorage.getItem("handy-writer:typewriter"
 await page.keyboard.press("Escape");
 assert(await waitFor(async () => (await page.locator("nav[aria-label='글 목록']").count()) === 1), "열린 창이 없을 때 Esc로 집중 모드를 끈다");
 assert((await dimmed()) === 0 && (await page.getByRole("tab", { name: "집중" }).count()) === 1, "끄면 사이드바·탭이 돌아오고 문단이 다시 진하다");
-await page.keyboard.press(`${mod}+Shift+D`);
+await page.keyboard.press(`${MOD}+Shift+D`);
 await page.getByRole("button", { name: "집중 모드 끄기" }).waitFor();
 await page.getByRole("button", { name: "집중 모드 끄기" }).click();
 assert(await waitFor(async () => (await page.locator("nav[aria-label='글 목록']").count()) === 1), "구석의 버튼으로도 끈다");
 
 // 명령 팔레트
-await page.keyboard.press(`${mod}+Shift+P`);
+await page.keyboard.press(`${MOD}+Shift+P`);
 await page.getByLabel("검색어").fill(">집중");
 await page.getByRole("option", { name: /집중 모드/ }).click();
 assert(await waitFor(async () => (await page.locator("nav[aria-label='글 목록']").count()) === 0), "명령 팔레트로도 켠다");

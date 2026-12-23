@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, MOD, OUT, shortcutText, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const files = {
@@ -15,7 +15,6 @@ const files = {
 const env = await launchApp({ files, onboarding: true });
 const { page, ws, logs } = env;
 const read = (name) => fs.readFileSync(path.join(ws, name), "utf8");
-const mod = "Control";
 
 // ── 시작 안내 ──
 const tour = page.getByRole("dialog", { name: "Handy Writer 시작 안내" });
@@ -38,12 +37,12 @@ assert((await h1.getAttribute("class"))?.includes("title-echo") && (await h1.eva
 assert(read("달리기.md").startsWith("# 달리기\n"), "파일은 그대로다");
 
 // ── 명령 팔레트 ──
-await page.keyboard.press(`${mod}+k`);
+await page.keyboard.press(`${MOD}+k`);
 const palette = page.getByRole("dialog", { name: /글 검색|명령 실행/ });
 await palette.getByLabel("검색어").fill(">찾기");
 const options = palette.getByRole("option");
 assert((await options.first().innerText()).includes("글 안에서 찾기"), "> 뒤에 이름을 쓰면 명령을 찾는다");
-assert((await options.first().innerText()).includes("Ctrl+F"), "명령 옆에 단축키가 보인다");
+assert((await options.first().innerText()).includes(shortcutText({ mac: "⌘F", other: "Ctrl+F" })), "명령 옆에 단축키가 보인다");
 await page.keyboard.press("Enter");
 await page.getByRole("search", { name: "글 안에서 찾기" }).waitFor({ timeout: 3000 });
 assert(true, "명령을 고르면 실행된다 (찾기 열림)");
@@ -51,7 +50,7 @@ await page.keyboard.press("Escape");
 await page.getByRole("search", { name: "글 안에서 찾기" }).waitFor({ state: "detached" });
 // 찾기 창을 닫으면서 에디터로 포커스를 돌려주는 동안에는 다음 키를 보내지 않는다 (사람이 누르는 속도에선 겹치지 않는다).
 await sleep(300);
-await page.keyboard.press(`${mod}+Shift+P`);
+await page.keyboard.press(`${MOD}+Shift+P`);
 assert((await page.getByLabel("검색어").inputValue()) === ">", "Ctrl+Shift+P는 명령 모드로 연다");
 await page.screenshot({ path: path.join(OUT, "command-palette.png") });
 // 입력 칸에 포커스가 온 뒤에 Esc를 보내야 창이 받는다.
@@ -60,15 +59,15 @@ await page.keyboard.press("Escape");
 await palette.waitFor({ state: "detached" });
 
 // ── 단축키 안내와 설정 ──
-await page.keyboard.press(`${mod}+/`);
+await page.keyboard.press(`${MOD}+/`);
 const shortcuts = page.getByRole("dialog", { name: "단축키" });
 await shortcuts.waitFor();
 const text = await shortcuts.innerText();
-assert(text.includes("변경 기록 보기") && text.includes("Ctrl+Shift+H") && text.includes("닫은 탭 다시 열기"), "Ctrl+/는 단축키 안내를 연다");
+assert(text.includes("변경 기록 보기") && text.includes(shortcutText({ mac: "⇧⌘H", other: "Ctrl+Shift+H" })) && text.includes("닫은 탭 다시 열기"), "Ctrl+/는 단축키 안내를 연다");
 await page.keyboard.press("Escape");
 assert((await shortcuts.count()) === 0, "Esc로 닫는다");
 
-await page.keyboard.press(`${mod}+,`);
+await page.keyboard.press(`${MOD}+,`);
 const settings = page.getByRole("dialog", { name: "설정" });
 await settings.waitFor();
 await page.screenshot({ path: path.join(OUT, "settings.png") });
@@ -98,7 +97,7 @@ await sleep(300);
 await tabs.getByRole("button", { name: "메모 탭 닫기" }).click();
 await sleep(300);
 assert(!(await tabs.innerText()).includes("메모"), "탭을 닫는다");
-await page.keyboard.press(`${mod}+Shift+T`);
+await page.keyboard.press(`${MOD}+Shift+T`);
 await sleep(400);
 assert((await tabs.getByRole("tab", { selected: true }).innerText()).trim() === "메모", "Ctrl+Shift+T로 닫은 탭을 다시 연다");
 

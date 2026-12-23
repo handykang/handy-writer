@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, sleep } from "./helpers.mjs";
+import { createReporter, DOC_END, launchApp, MOD, sleep } from "./helpers.mjs";
 
 const SHOTS_DIR = "/tmp/handy-writer-lamp-shots";
 fs.mkdirSync(SHOTS_DIR, { recursive: true });
@@ -32,10 +32,9 @@ const env = await launchApp({
 });
 
 const { page, ime, logs } = env;
-const mod = process.platform === "darwin" ? "Meta" : "Control";
 const moveToDocEnd = async (p) => {
   await p.locator(".note-prose p").last().click();
-  await p.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
+  await p.keyboard.press(DOC_END);
   await p.keyboard.press("End");
 };
 
@@ -99,7 +98,7 @@ const waitForToastsGone = () =>
 // ── 01. Before: 기존 집중 모드 캡처 ──
 await moveToDocEnd(page);
 await sleep(150);
-await page.keyboard.press(`${mod}+Shift+D`);
+await page.keyboard.press(`${MOD}+Shift+D`);
 assert(await waitFor(async () => (await page.locator("nav[aria-label='글 목록']").count()) === 0), "기존 집중 모드가 정상적으로 켜진다");
 await moveToDocEnd(page);
 await waitForToastsGone();
@@ -107,7 +106,7 @@ await sleep(200);
 await page.screenshot({ path: path.join(SHOTS_DIR, "01-before-focus.png") });
 
 // ── 상호 배타 전환: 집중 모드 -> 타자기 조명 모드 ──
-await page.keyboard.press(`${mod}+Shift+L`);
+await page.keyboard.press(`${MOD}+Shift+L`);
 assert(await waitFor(() => rail.isVisible()), "타자기 조명 모드 레일이 나타난다");
 assert(await carriage.isVisible(), "타자기 조명 모드 램프 캐리지가 나타난다");
 assert(await controls.isVisible(), "우상단 타자기 조명 모드 컨트롤이 보인다");
@@ -188,7 +187,7 @@ await soundBtn.click();
 assert((await page.evaluate(() => localStorage.getItem("handy-writer:sound-lamp-typing"))) === "1", "소리 토글 ON이 저장된다");
 
 // ── 04. After: 다크 테마 타자기 조명 모드 ──
-await page.keyboard.press(`${mod}+,`);
+await page.keyboard.press(`${MOD}+,`);
 const settings = page.getByRole("dialog", { name: "설정" });
 await settings.waitFor();
 await settings.getByRole("radio", { name: "어둡게" }).click();

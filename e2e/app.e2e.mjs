@@ -7,6 +7,8 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 
+import { MOD } from "./helpers.mjs";
+
 const electronPath = createRequire(import.meta.url)("electron");
 const ROOT = path.resolve(import.meta.dirname, "..");
 const OUT = path.join(ROOT, "test-results");
@@ -344,7 +346,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // 전체 검색 (Ctrl+K)
   await page.click(".note-prose");
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press(`${MOD}+k`);
   await page.waitForSelector("[role='dialog'][aria-label='글 검색']");
   assert(await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "검색어"), "Ctrl+K로 검색창이 열리고 입력창에 포커스가 간다");
   assert((await page.innerText("[role='dialog']")).includes("최근 글"), "검색어가 없으면 최근 글을 보여준다");
@@ -359,7 +361,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.waitForFunction(() => getSelection()?.toString() === "계셔서", null, { timeout: 5000 });
   console.log("ok  : Enter로 글을 열면 찾은 단어가 선택되어 보인다");
 
-  await page.keyboard.press("Control+p");
+  await page.keyboard.press(`${MOD}+p`);
   await page.waitForSelector("[role='dialog'][aria-label='글 검색']");
   await page.keyboard.type("원칙");
   await page.waitForFunction(() => /\d+개/.test(document.querySelector("[role='dialog']")?.textContent ?? ""));

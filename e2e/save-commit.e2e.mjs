@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { createReporter, launchApp, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, MOD, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const remote = fs.mkdtempSync(path.join(os.tmpdir(), "hw-remote-"));
@@ -32,7 +32,7 @@ fs.writeFileSync(path.join(ws, "다른 글.md"), "다른 글을 고침\n");
 await page.locator(".note-prose p").first().click();
 await page.keyboard.press("End");
 await page.keyboard.type(" 더 씀");
-await page.keyboard.press("Control+s");
+await page.keyboard.press(`${MOD}+s`);
 await sleep(1500);
 assert(git(ws, "log", "-1", "--format=%s") === "글: 메모", `Ctrl+S로 지금 글을 '글: 제목'으로 커밋한다 (${git(ws, "log", "-1", "--format=%s")})`);
 assert(git(ws, "show", "--name-only", "--format=", "HEAD") === "메모.md", "커밋에는 지금 글만 들어간다");
@@ -42,7 +42,7 @@ assert(git(ws, "rev-parse", "HEAD") !== git(remote, "rev-parse", "main"), "푸�
 assert((await page.getByText(/커밋했어요 \([0-9a-f]{7}\) · 메모/).count()) === 1, "커밋했다고 짧은 해시와 함께 알려 준다");
 
 const before = git(ws, "rev-parse", "HEAD");
-await page.keyboard.press("Control+s");
+await page.keyboard.press(`${MOD}+s`);
 await sleep(1200);
 assert(git(ws, "rev-parse", "HEAD") === before, "바뀐 게 없으면 커밋하지 않는다");
 assert((await page.getByText("바뀐 게 없어서 커밋하지 않았어요").count()) === 1, "바뀐 게 없다고 알려 준다");
