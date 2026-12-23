@@ -9,6 +9,7 @@ import { useUiStore } from "@/entities/note/model/use-ui-store";
 import { useWorkspaceStore } from "@/entities/note/model/use-workspace-store";
 import { api } from "@/shared/api/handy-api";
 import { useT } from "@/shared/i18n/locale-store";
+import { APP_HOTKEYS } from "@/shared/lib/hotkeys";
 import { matchesCommand, shortcutLabel } from "@/shared/lib/shortcut";
 import { cn } from "@/shared/lib/utils";
 
@@ -244,7 +245,7 @@ export function CommandPalette() {
           <span>{t("↑↓ 이동")}</span>
           <span>{commandMode ? t("Enter 실행") : t("Enter 열기")}</span>
           <span>{t("Esc 닫기")}</span>
-          {!commandMode && !query && <span>{t("> 명령 · {shortcut} 단축키", { shortcut: shortcutLabel("Mod+/") })}</span>}
+          {!commandMode && !query && <span>{t("> 명령 · {shortcut} 단축키", { shortcut: shortcutLabel(APP_HOTKEYS.shortcuts) })}</span>}
           <span className="ml-auto">{commandMode ? t("명령 {count}개", { count: matchedCommands.length }) : !query.trim() ? t("최근 글") : resultsQuery === query ? t("{count}개", { count: results.length }) : t("검색 중…")}</span>
         </div>
       </div>

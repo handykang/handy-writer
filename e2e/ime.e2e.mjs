@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, DOC_END, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
 
 const { assert, ok } = createReporter();
 
@@ -81,7 +81,7 @@ await sleep(1500);
 // 6) 제목 입력창: 조합 중 Enter는 이름을 바꾸지 않고, 확정 뒤 Enter로 바꾼다
 const title = page.locator("[aria-label='글 제목']");
 await title.click();
-await title.press("Control+a");
+await title.press(`${MOD}+a`);
 await ime.compose("새목", { commitLast: false }); // 새는 확정, 목은 조합 중
 await composingEnter("[aria-label='글 제목']");
 await sleep(500);
@@ -94,7 +94,7 @@ assert(fs.existsSync(path.join(ws, "새목.md")) && !fs.existsSync(path.join(ws,
 // 7) 검색창: 조합 중에 결과가 갱신되고 조합 중 Enter는 글을 열지 않는다
 await page.click("nav[aria-label='글 목록'] >> text=다른 글");
 await page.waitForFunction(() => document.querySelector(".note-prose")?.textContent?.includes("다른 내용"));
-await page.keyboard.press("Control+k");
+await page.keyboard.press(`${MOD}+k`);
 await page.waitForSelector("[role='dialog'][aria-label='글 검색']");
 await ime.set("ㄱ");
 await ime.set("규");
@@ -117,7 +117,7 @@ ok("확정한 뒤 Enter를 누르면 글이 열린다");
 await page.click("nav[aria-label='글 목록'] >> text=새목");
 await page.waitForSelector(".note-prose");
 await page.click(".note-prose");
-await page.keyboard.press("Control+End");
+await page.keyboard.press(DOC_END);
 await page.keyboard.press("Enter");
 await ime.compose("어떻해", { commitLast: false });
 await sleep(400);
@@ -147,7 +147,7 @@ await sleep(1200);
 assert((await prose()).includes("어떡해 지") && (await page.locator(".spell-error").count()) === 0, "바꾸기를 누르면 낱말이 고쳐지고 밑줄이 사라진다");
 assert(file("새목.md").includes("어떡해 지"), "고친 글이 파일에 저장된다");
 
-await page.keyboard.press("Control+End");
+await page.keyboard.press(DOC_END);
 await page.keyboard.press("Enter");
 await ime.type("웬지 슬프다. 그리고 됬다고 한다. 끝");
 await page.waitForFunction(() => document.querySelectorAll(".spell-error").length === 2);

@@ -20,6 +20,9 @@ importers:
       '@tailwindcss/vite':
         specifier: ^4.3.3
         version: 4.3.3(vite@8.3.5(@types/node@26.6.5)(jiti@2.7.0)(yaml@2.9.1))
+      '@tanstack/react-hotkeys':
+        specifier: 1.0.0
+        version: 1.0.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tiptap/core':
         specifier: ^3.32.0
         version: 3.32.0(@tiptap/pm@3.32.0)
@@ -616,6 +619,17 @@ packages:
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
 
+  '@tanstack/hotkeys@1.0.0':
+    resolution: {integrity: sha512-EiIszTYLfrJOTLAE0TbN/W3a+1nnB/va8HaobUQbNYZy9oxh/cJ7lzC8JT98QPJFzoskWLpNOIjTb3pJvYGCrw==}
+    engines: {node: '>=20'}
+
+  '@tanstack/react-hotkeys@1.0.0':
+    resolution: {integrity: sha512-/CCHaKmTHixY6owOHiFaI3spIGTATKW9eCbCdWu6C6CY/DzHPLYNLt2UWnIO7fPLR1ySOLHCw1GAcBLmxPTPYQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      react: '>=18.0.0'
+      react-dom: '>=18.0.0'
+
   '@tiptap/core@3.32.0':
     resolution: {integrity: sha512-Ghh2h02GKSqzytQGcLV4espYOG4EHxjj0MsrUB2Vnr47xmlZYRf6r7k2J09H+JpBdaGrWwrTkyBEi5i3c3yy2Q==}
     peerDependencies:
@@ -843,6 +857,7 @@ packages:
 
   '@tiptap/y-tiptap@3.0.10':
     resolution: {integrity: sha512-vJtwYVoBBk+e8KyUVoH9WSsfUfKTXf1Uh+tk2UNTlD8wim9j7XVTuc7sakWUYuznB7DkXThT9w5uQTGH2SN0Kg==}
+    deprecated: Persistent position migrations can cause excessive collaborative document growth. Upgrade all collaborating clients to 3.1.0 or later.
     peerDependencies:
       prosemirror-model: ^1.7.1
       prosemirror-state: ^1.2.3
@@ -3264,6 +3279,14 @@ snapshots:
       '@tailwindcss/oxide': 4.3.3
       tailwindcss: 4.3.3
       vite: 8.3.5(@types/node@26.6.5)(jiti@2.7.0)(yaml@2.9.1)
+
+  '@tanstack/hotkeys@1.0.0': {}
+
+  '@tanstack/react-hotkeys@1.0.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@tanstack/hotkeys': 1.0.0
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   '@tiptap/core@3.32.0(@tiptap/pm@3.32.0)':
     dependencies:

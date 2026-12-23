@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const png = fs.readFileSync(path.join(import.meta.dirname, "fixtures", "photo.png"));
@@ -28,7 +28,7 @@ const waitNote = async (test) => {
 
 // 명령 팔레트(Ctrl+Shift+P)는 ">"가 미리 들어 있는 채로 열린다.
 async function palette(title) {
-  await page.keyboard.press("Control+Shift+P");
+  await page.keyboard.press(`${MOD}+Shift+P`);
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "검색어" && document.activeElement.value === ">");
   await page.keyboard.type(title);
   await page.waitForFunction((text) => document.activeElement?.value === `>${text}`, title);

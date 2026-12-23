@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { strFromU8, unzipSync } from "fflate";
 
-import { createReporter, launchApp, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, MOD, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const png = fs.readFileSync(path.join(import.meta.dirname, "fixtures", "square.png"));
@@ -199,7 +199,7 @@ assert((await markers.count()) === 0 && (await pageCount.getAttribute("aria-pres
 await pageCount.click();
 
 // ── 명령 팔레트 ───────────────────────────────────────────────
-await page.keyboard.press("Control+Shift+P");
+await page.keyboard.press(`${MOD}+Shift+P`);
 await page.getByLabel("검색어").fill(">원고");
 assert(await page.getByRole("option", { name: /원고 보기/ }).isVisible(), "명령 팔레트에서 원고 보기를 찾는다");
 await page.keyboard.press("Enter");

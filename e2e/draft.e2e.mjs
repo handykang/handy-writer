@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
 
 const { assert, ok } = createReporter();
 
@@ -70,7 +70,7 @@ await sleep(300);
 assert((await outline.getByRole("button", { name: "둘째 장 고침" }).count()) === 1, "제목을 고치면 목차도 바로 바뀐다");
 
 // 사이드바 위의 목차 버튼은 도움말 아이콘으로 바뀌었고, 목차는 설정에서 켜고 끈다.
-await page.keyboard.press("Control+,");
+await page.keyboard.press(`${MOD}+,`);
 const settings = page.getByRole("dialog", { name: "설정" });
 await settings.waitFor();
 await settings.getByLabel("목차 띄우기").uncheck();

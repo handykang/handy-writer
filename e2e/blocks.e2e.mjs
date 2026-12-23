@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const env = await launchApp({ open: "블록", files: { "블록.md": "첫 문단입니다.\n\n둘째 문단입니다.\n\n셋째 문단입니다.\n" } });
@@ -24,31 +24,31 @@ const focusOn = async (text) => {
 // ── 단축키로 블록 종류 바꾸기 (Notion과 같은 Ctrl/Cmd+Alt+숫자) ──
 await focusOn("둘째");
 const steps = [
-  ["Control+Alt+2", "첫 문단입니다.\n\n## 둘째 문단입니다.\n\n셋째 문단입니다.\n", "Ctrl+Alt+2는 제목 2"],
-  ["Control+Alt+5", "첫 문단입니다.\n\n- 둘째 문단입니다.\n\n셋째 문단입니다.\n", "Ctrl+Alt+5는 글머리 기호 목록 (제목에서 바로 바뀐다)"],
-  ["Control+Alt+6", "첫 문단입니다.\n\n1. 둘째 문단입니다.\n\n셋째 문단입니다.\n", "Ctrl+Alt+6은 번호 목록"],
-  ["Control+Alt+4", "첫 문단입니다.\n\n- [ ] 둘째 문단입니다.\n\n셋째 문단입니다.\n", "Ctrl+Alt+4는 할 일 목록"],
-  ["Control+Alt+7", "첫 문단입니다.\n\n> 둘째 문단입니다.\n\n셋째 문단입니다.\n", "Ctrl+Alt+7은 인용"],
-  ["Control+Alt+0", "첫 문단입니다.\n\n둘째 문단입니다.\n\n셋째 문단입니다.\n", "Ctrl+Alt+0은 본문"],
+  [`${MOD}+Alt+2`, "첫 문단입니다.\n\n## 둘째 문단입니다.\n\n셋째 문단입니다.\n", "Ctrl+Alt+2는 제목 2"],
+  [`${MOD}+Alt+5`, "첫 문단입니다.\n\n- 둘째 문단입니다.\n\n셋째 문단입니다.\n", "Ctrl+Alt+5는 글머리 기호 목록 (제목에서 바로 바뀐다)"],
+  [`${MOD}+Alt+6`, "첫 문단입니다.\n\n1. 둘째 문단입니다.\n\n셋째 문단입니다.\n", "Ctrl+Alt+6은 번호 목록"],
+  [`${MOD}+Alt+4`, "첫 문단입니다.\n\n- [ ] 둘째 문단입니다.\n\n셋째 문단입니다.\n", "Ctrl+Alt+4는 할 일 목록"],
+  [`${MOD}+Alt+7`, "첫 문단입니다.\n\n> 둘째 문단입니다.\n\n셋째 문단입니다.\n", "Ctrl+Alt+7은 인용"],
+  [`${MOD}+Alt+0`, "첫 문단입니다.\n\n둘째 문단입니다.\n\n셋째 문단입니다.\n", "Ctrl+Alt+0은 본문"],
 ];
 for (const [keys, expected, message] of steps) {
   await page.keyboard.press(keys);
   assert(await saved(expected), `${message}\n${read()}`);
 }
-await page.keyboard.press("Control+Alt+8");
+await page.keyboard.press(`${MOD}+Alt+8`);
 assert(await waitFor(() => read().includes("```\n둘째 문단입니다.\n```")), "Ctrl+Alt+8은 코드 블록");
-await page.keyboard.press("Control+Alt+0");
+await page.keyboard.press(`${MOD}+Alt+0`);
 assert(await saved("첫 문단입니다.\n\n둘째 문단입니다.\n\n셋째 문단입니다.\n"), "코드 블록도 본문으로 돌아온다");
 
 // ── 블록 옮기기·복제 ──
-await page.keyboard.press("Control+Shift+ArrowUp");
+await page.keyboard.press(`${MOD}+Shift+ArrowUp`);
 assert(await saved("둘째 문단입니다.\n\n첫 문단입니다.\n\n셋째 문단입니다.\n"), "Ctrl+Shift+↑는 블록을 위로 옮긴다");
-await page.keyboard.press("Control+Shift+ArrowDown");
+await page.keyboard.press(`${MOD}+Shift+ArrowDown`);
 assert(await saved("첫 문단입니다.\n\n둘째 문단입니다.\n\n셋째 문단입니다.\n"), "Ctrl+Shift+↓는 아래로 옮긴다");
 await page.keyboard.type("!");
 assert(await saved("첫 문단입니다.\n\n둘째 문단입니다.!\n\n셋째 문단입니다.\n") || (await saved("첫 문단입니다.\n\n!둘째 문단입니다.\n\n셋째 문단입니다.\n")), "옮긴 뒤에도 커서가 그 블록 안에 있다");
 await page.keyboard.press("Backspace");
-await page.keyboard.press("Control+d");
+await page.keyboard.press(`${MOD}+d`);
 assert(await waitFor(() => (read().match(/둘째 문단입니다\./g) ?? []).length === 2), "Ctrl+D는 블록을 복제한다");
 
 // ── 블록 손잡이 메뉴: 눌러서 종류 바꾸기, 삭제 ──
@@ -84,22 +84,22 @@ assert((await toolbarButton.innerText()).trim() === "제목 3", "바뀐 종류�
 // ── 빈 제목 블록은 몇 단계인지 알려 준다 ──
 await page.keyboard.press("End");
 await page.keyboard.press("Enter");
-await page.keyboard.press("Control+Alt+2");
+await page.keyboard.press(`${MOD}+Alt+2`);
 await sleep(300);
 const placeholder = await page.locator(".note-prose h2.is-empty, .note-prose h2[data-placeholder]").last().getAttribute("data-placeholder");
 assert(placeholder === "제목 2", `빈 제목 블록의 안내 글자에 단계가 보인다 (${placeholder})`);
-await page.keyboard.press("Control+Alt+3");
+await page.keyboard.press(`${MOD}+Alt+3`);
 await sleep(300);
 assert((await page.locator(".note-prose h3[data-placeholder]").last().getAttribute("data-placeholder")) === "제목 3", "단계를 바꾸면 안내 글자도 바뀐다");
 
 // ── 서식 없이 붙여넣기 (Electron 기본 메뉴에는 없는 Ctrl/Cmd+Shift+V) ──
 await page.keyboard.type("붙일 자리");
-await page.keyboard.press("Control+Alt+0");
+await page.keyboard.press(`${MOD}+Alt+0`);
 await page.keyboard.press("End");
 await app.evaluate(({ clipboard, ClipboardItem }) =>
   clipboard.write([new ClipboardItem({ "text/plain": "서식 없는 글", "text/html": "<strong>굵은 글</strong>" })]),
 );
-await page.keyboard.press("Control+Shift+V");
+await page.keyboard.press(`${MOD}+Shift+V`);
 assert(await waitFor(() => read().includes("붙일 자리서식 없는 글")), `Ctrl+Shift+V는 글자만 붙여 넣는다\n${read()}`);
 assert(!read().includes("굵은 글") && !read().includes("**서식"), "굵은 글씨 같은 서식은 가져오지 않는다");
 

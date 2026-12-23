@@ -12,6 +12,7 @@ import { GitPanel } from "@/features/git/ui/git-panel";
 import { TemplateList } from "@/features/templates/ui/template-list";
 import { LinksPanel } from "@/features/note-links/ui/links-panel";
 import { cn } from "@/shared/lib/utils";
+import { APP_HOTKEYS } from "@/shared/lib/hotkeys";
 
 /** 오른쪽 패널 왼쪽 가장자리 손잡이 (Git 화면과 탭 화면이 같은 너비를 쓴다) */
 function RightPanelResizeHandle() {
@@ -20,7 +21,7 @@ function RightPanelResizeHandle() {
   const setWidth = useUiStore((s) => s.setRightPanelWidth);
   return (
     <PanelResizeHandle edge="left" width={width} setWidth={setWidth} min={MIN_RIGHT_PANEL_WIDTH} max={MAX_RIGHT_PANEL_WIDTH} fallback={DEFAULT_RIGHT_PANEL_WIDTH} label={t("오른쪽 패널 너비 조절")}
-      onCollapse={() => useUiStore.getState().toggleRightPanel()} collapseShortcut="Mod+Alt+]" />
+      onCollapse={() => useUiStore.getState().toggleRightPanel()} collapseShortcut={APP_HOTKEYS.rightPanel} />
   );
 }
 

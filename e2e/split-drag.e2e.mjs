@@ -3,7 +3,7 @@
 // 먼저 `pnpm build`가 필요하다. 리눅스에서는 `xvfb-run -a pnpm test:e2e:split-drag`
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const long = "요즘IT-Next.js-모바일-웹을-일주일-만에-앱으로-바꾼-방법-하편-정리본";
@@ -52,7 +52,7 @@ assert((await sides.count()) === 2 && (await sides.nth(1).getAttribute("aria-lab
 await sides.first().getByRole("button", { name: "분할 화면 닫기" }).click();
 await sleep(300);
 assert((await sides.count()) === 1 && (await sides.first().getAttribute("aria-label")).includes("넷째"), "칸마다 따로 닫는다");
-await page.keyboard.press("Control+\\");
+await page.keyboard.press(`${MOD}+\\`);
 await sleep(300);
 assert((await sides.count()) === 0, "Ctrl+\\는 분할을 모두 닫는다");
 

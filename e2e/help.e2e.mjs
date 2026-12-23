@@ -1,6 +1,6 @@
 // 사이드바 위의 도움말(기능 안내) 창을 실제 앱에서 확인한다: 열기·닫기, 그림(webp) 표시, 찾기, 목록 이동, 지금 써 보기.
 // 먼저 `pnpm build`가 필요하다. 리눅스에서는 `xvfb-run -a pnpm test:e2e:help`
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
 import path from "node:path";
 
 const { assert } = createReporter();
@@ -71,7 +71,7 @@ assert(true, "F1로 연다");
 await page.keyboard.press("Escape");
 await dialog.waitFor({ state: "detached" });
 assert(true, "Esc로 닫는다");
-await page.keyboard.press("Control+Shift+P");
+await page.keyboard.press(`${MOD}+Shift+P`);
 await page.getByLabel("검색어").fill(">도움말");
 await page.getByRole("option", { name: /도움말/ }).first().click();
 await dialog.waitFor();
@@ -80,7 +80,7 @@ await dialog.getByRole("button", { name: "닫기" }).click();
 await dialog.waitFor({ state: "detached" });
 
 // ── 목차는 설정에서 ──
-await page.keyboard.press("Control+,");
+await page.keyboard.press(`${MOD}+,`);
 const settings = page.getByRole("dialog", { name: "설정" });
 await settings.waitFor();
 await settings.getByLabel("목차 띄우기").uncheck();

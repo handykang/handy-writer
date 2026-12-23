@@ -4,7 +4,7 @@
 // 먼저 `pnpm build`가 필요하다. 리눅스에서는 `xvfb-run -a pnpm test:e2e:read-aloud`
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, DOC_START, launchApp, OUT, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const env = await launchApp({ open: "듣기", files: { "듣기.md": "## 소개\n\n첫 문장이다. 둘째 문장이다!\n\n```\n코드는 읽지 않는다.\n```\n\nThis line is English.\n\n마지막 문단이다.\n" } });
@@ -42,7 +42,7 @@ const highlighted = () => page.evaluate(() => CSS.highlights.has("read-aloud"));
 const button = page.getByRole("button", { name: "소리 내어 읽기" });
 const bar = page.getByRole("toolbar", { name: "소리 내어 읽기" });
 await page.locator(".note-prose h2").first().click();
-await page.keyboard.press("Control+Home");
+await page.keyboard.press(DOC_START);
 await button.click();
 await bar.waitFor({ timeout: 3000 });
 assert((await spoken())[0] === "소개" && (await highlighted()), "버튼을 누르면 글 처음부터 읽고 읽는 문장을 칠한다");

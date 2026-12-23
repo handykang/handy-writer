@@ -9,6 +9,7 @@ import { ReadAloudButton } from "@/features/read-aloud/ui/read-aloud";
 import { NOTE_DRAG_TYPE } from "@/shared/lib/note-drag";
 import { noteExcerpt } from "@/shared/lib/note-excerpt";
 import { api } from "@/shared/api/handy-api";
+import { APP_HOTKEYS } from "@/shared/lib/hotkeys";
 import { shortcutLabel } from "@/shared/lib/shortcut";
 import { unlockAudioContext } from "@/shared/lib/typewriter-sound";
 import { cn } from "@/shared/lib/utils";
@@ -159,7 +160,7 @@ function FocusModeButton() {
     <button
       type="button"
       aria-label={t("집중 모드")}
-      title={t("집중 모드 — 글만 남기고 지금 문단에 불을 켜요 ({shortcut})", { shortcut: shortcutLabel("Mod+Shift+D") })}
+      title={t("집중 모드 — 글만 남기고 지금 문단에 불을 켜요 ({shortcut})", { shortcut: shortcutLabel(APP_HOTKEYS.focusMode) })}
       onClick={() => useUiStore.getState().setFocusMode(true)}
       className="group/focus flex w-9 shrink-0 items-center justify-center border-l text-muted-foreground transition-colors hover:bg-orange-500/10 hover:text-orange-500"
     >
