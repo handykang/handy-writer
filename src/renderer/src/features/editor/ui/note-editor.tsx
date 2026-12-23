@@ -623,7 +623,8 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
       {lampMode && <TypewriterLampBackdrop />}
       {findOpen && <FindBar editor={editor} onClose={() => setFindOpen(false)} />}
       {/* 글 칸이 화면보다 넓게 정해져 있으면 양옆 너비 손잡이가 칸 밖으로 조금 나가 가로 스크롤이 생기므로 가로는 숨긴다. */}
-      <div data-note-scroller className="relative z-10 min-h-0 flex-1 overflow-x-hidden overflow-y-auto" onScroll={onScroll}>
+      {/* 조명 모드에서만 글을 불빛(z-0)과 레일(z-20) 사이에 둔다. 늘 z-10이면 떠 있는 목차 카드를 덮어 마우스를 가로챈다. */}
+      <div data-note-scroller className={cn("min-h-0 flex-1 overflow-x-hidden overflow-y-auto", lampMode && "relative z-10")} onScroll={onScroll}>
         <div
           ref={columnRef}
           data-note-column
