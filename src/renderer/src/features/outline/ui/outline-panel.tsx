@@ -40,7 +40,8 @@ export function OutlinePanel() {
       data-pinned={pinned || undefined}
       title={compact && !pinned && trail.length === 0 ? t("목차") : undefined}
       className={cn(
-        "outline-panel group outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 absolute z-10 w-max rounded-lg border bg-card/90 text-sm shadow-sm backdrop-blur hover:w-64 hover:max-w-64 focus-within:w-64 focus-within:max-w-64",
+        // z-20: 글 너비 손잡이(z-10)가 카드 위로 지나가며 마우스를 가로채지 않게 한다.
+        "outline-panel group outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 absolute z-20 w-max rounded-lg border bg-card/90 text-sm shadow-sm backdrop-blur hover:w-64 hover:max-w-64 focus-within:w-64 focus-within:max-w-64",
         // 고정하면 마우스를 올리지 않아도 전체 목차가 펼쳐져 있다.
         pinned && "w-64 max-w-64 bg-card shadow-md",
         // 자리가 좁아도 지금 제목까지의 단계는 한 줄로 보여 준다 (위쪽 띠).
