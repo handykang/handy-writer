@@ -242,7 +242,7 @@ pnpm dev          # 개발 모드 실행
 pnpm typecheck    # 타입 체크
 pnpm test         # 단위 테스트 (vitest)
 pnpm build        # 프로덕션 빌드
-pnpm test:e2e     # 빌드된 앱을 실제 Electron으로 띄우는 E2E (먼저 pnpm build, 리눅스는 xvfb-run -a 필요)
+pnpm test:e2e     # 빌드된 앱을 실제 Electron으로 띄우는 E2E (먼저 pnpm build, 기본 숨김 창 실행·디버깅 시 HANDY_WRITER_E2E_SHOW=1, 리눅스는 xvfb-run -a 필요)
 pnpm test:e2e:ime # 한글 조합 입력(IME)과 맞춤법 표시 E2E (실제 composition 이벤트를 흘려보냄)
 pnpm test:e2e:templates # 템플릿 블록 E2E (가짜 claude로 웹 검색·삽입·내보내기까지)
 pnpm test:e2e:draft     # 목차와 AI 초안 만들기 E2E (가짜 claude)

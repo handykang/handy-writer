@@ -3,9 +3,13 @@ import { join } from "node:path";
 
 import { registerLogIpc } from "./app-log";
 import { handleAssetProtocol, registerAssetScheme } from "./asset-protocol";
+import { createMainWindowOptions, isE2eHiddenWindow } from "./e2e-window";
 import { getWorkspaceRoot, registerIpc } from "./ipc";
 import { IPC } from "../shared/types";
 import { startAutoUpdate } from "./auto-update";
+
+const E2E_HIDDEN_WINDOW = isE2eHiddenWindow();
+if (E2E_HIDDEN_WINDOW) app.dock?.hide();
 
 registerAssetScheme();
 // 시작하는 동안 생긴 오류도 남도록 가장 먼저 등록한다.
@@ -45,21 +49,13 @@ async function readyToClose(win: BrowserWindow) {
 }
 
 function createWindow() {
-  const win = new BrowserWindow({
-    width: 1280,
-    height: 820,
-    minWidth: 860,
-    minHeight: 520,
-    show: false,
-    title: "Handy Writer",
-    webPreferences: {
-      preload: join(import.meta.dirname, "../preload/index.cjs"),
-      sandbox: true,
-      contextIsolation: true,
-    },
-  });
+  const win = new BrowserWindow(
+    createMainWindowOptions(join(import.meta.dirname, "../preload/index.cjs"), E2E_HIDDEN_WINDOW),
+  );
 
-  win.on("ready-to-show", () => win.show());
+  if (!E2E_HIDDEN_WINDOW) {
+    win.on("ready-to-show", () => win.show());
+  }
 
   // 닫기 전에 저장을 마치고, 저장하지 못한 글이 있으면 묻는다.
   let closing = false;
