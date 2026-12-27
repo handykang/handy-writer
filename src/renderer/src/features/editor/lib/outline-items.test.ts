@@ -5,14 +5,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createExtensions } from "./create-extensions";
 import {
-  computeVisibleWindow,
   filterMinimapItems,
   findActivePosByCursor,
-  findNearestTickIndex,
   focusEditorItem,
-  layoutTickPositions,
   listEditorHeadings,
   listMinimapItems,
+  RAIL_MAX_TICKS,
+  RAIL_TICK_PITCH_PX,
+  railTickCapacity,
+  railWheelDepth,
+  railWheelHeight,
+  railWheelY,
+  selectRailTicks,
   tickWidthForItem,
 } from "./outline-items";
 
@@ -126,45 +130,58 @@ describe("outline-items 공용 헬퍼", () => {
     expect(focusEditorItem(editor, 99999)).toBe(false);
   });
 
-  it("제목이나 미리보기 텍스트로 항목을 대소문자 구분 없이 필터링한다", () => {
+  it("제목이나 미리보기에서 검색어와 일치하는 범위(match)를 돌려준다", () => {
     mount("## Alpha\n\nElectron 앱 구조\n\n## Beta\n\nTipTap 에디터 설명");
     const items = listMinimapItems(editor, "테스트");
     expect(filterMinimapItems(items, "")).toHaveLength(2);
-    expect(filterMinimapItems(items, "beta").map((i) => i.title)).toEqual(["Beta"]);
-    expect(filterMinimapItems(items, "electron").map((i) => i.title)).toEqual(["Alpha"]);
+
+    const titleHit = filterMinimapItems(items, "beta");
+    expect(titleHit).toHaveLength(1);
+    expect(titleHit[0]?.item.title).toBe("Beta");
+    expect(titleHit[0]?.titleMatch).toEqual({ start: 0, end: 4 });
+
+    const previewHit = filterMinimapItems(items, "electron");
+    expect(previewHit).toHaveLength(1);
+    expect(previewHit[0]?.item.title).toBe("Alpha");
+    expect(previewHit[0]?.previewMatch).toEqual({ start: 0, end: 8 });
+
     expect(filterMinimapItems(items, "없는키워드")).toEqual([]);
   });
 
-  it("긴 목록의 보이는 구간과 위·아래 숨겨진 항목 개수를 정확히 계산한다", () => {
-    expect(computeVisibleWindow(5, 2, 7)).toEqual({ start: 0, end: 5, hiddenAbove: 0, hiddenBelow: 0 });
-    expect(computeVisibleWindow(12, 0, 7)).toEqual({ start: 0, end: 7, hiddenAbove: 0, hiddenBelow: 5 });
-    expect(computeVisibleWindow(12, 5, 7)).toEqual({ start: 2, end: 9, hiddenAbove: 2, hiddenBelow: 3 });
-    expect(computeVisibleWindow(12, 11, 7)).toEqual({ start: 5, end: 12, hiddenAbove: 5, hiddenBelow: 0 });
+  it("Orca 원통 휠 간격(11px)과 샘플링 규칙이 양 끝과 활성 항목을 보존한다", () => {
+    expect(railTickCapacity(800)).toBe(RAIL_MAX_TICKS);
+    expect(railTickCapacity(100)).toBe(6);
+    expect(railWheelHeight(10)).toBe(10 * RAIL_TICK_PITCH_PX);
+
+    // 양 끝은 0과 height, 가운데가 가장 깊고(1에 가까움) 가장자리로 갈수록 작아진다.
+    expect(railWheelY(0, 10)).toBeCloseTo(0, 4);
+    expect(railWheelY(10, 10)).toBeCloseTo(railWheelHeight(10), 4);
+    expect(railWheelDepth(4, 10)).toBeGreaterThan(railWheelDepth(0, 10));
+
+    const many = Array.from({ length: 35 }, (_, i) => ({
+      pos: i * 10,
+      kind: "heading" as const,
+      level: 2,
+      title: `장 ${i + 1}`,
+      preview: "",
+    }));
+    const sampled = selectRailTicks(many, [many[13]!.pos], 12);
+    expect(sampled).toHaveLength(12);
+    expect(sampled[0]!.pos).toBe(many[0]!.pos);
+    expect(sampled.at(-1)!.pos).toBe(many.at(-1)!.pos);
+    expect(sampled.some((item) => item.pos === many[13]!.pos)).toBe(true);
   });
 
-  it("눈금 위치 배치 시 겹침을 해소하고 트랙 경계 안에 유지한다", () => {
-    const ys = layoutTickPositions([0.01, 0.01, 0.02, 0.99, 1.0], 200, 8);
-    expect(ys).toHaveLength(5);
-    for (let i = 1; i < ys.length; i++) {
-      expect(ys[i]! - ys[i - 1]!).toBeGreaterThanOrEqual(7.99);
-    }
-    expect(ys[0]!).toBeGreaterThanOrEqual(0);
-    expect(ys[ys.length - 1]!).toBeLessThanOrEqual(200);
-
-    expect(findNearestTickIndex([10, 50, 120], 44)).toBe(1);
-    expect(findNearestTickIndex([], 20)).toBe(-1);
-  });
-
-  it("상위 헤딩일수록 눈금이 길고 활성 상태에서 가장 굵게 강조된다", () => {
+  it("상위 헤딩일수록 눈금이 길고 선택·활성 상태에서 더 길게 강조된다", () => {
     const h1Idle = tickWidthForItem({ kind: "heading", level: 1 }, 1, "idle");
     const h2Idle = tickWidthForItem({ kind: "heading", level: 2 }, 1, "idle");
     const h3Idle = tickWidthForItem({ kind: "heading", level: 3 }, 1, "idle");
     const h1Active = tickWidthForItem({ kind: "heading", level: 1 }, 1, "active");
-    const h1Hovered = tickWidthForItem({ kind: "heading", level: 1 }, 1, "hovered");
+    const h1Selected = tickWidthForItem({ kind: "heading", level: 1 }, 1, "selected");
 
     expect(h1Idle).toBeGreaterThan(h2Idle);
     expect(h2Idle).toBeGreaterThan(h3Idle);
-    expect(h1Active).toBeGreaterThan(h1Hovered);
-    expect(h1Hovered).toBeGreaterThan(h1Idle);
+    expect(h1Selected).toBeGreaterThan(h1Active);
+    expect(h1Active).toBeGreaterThan(h1Idle);
   });
 });

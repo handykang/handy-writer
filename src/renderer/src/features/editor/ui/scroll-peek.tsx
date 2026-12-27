@@ -1,6 +1,5 @@
 import type { Editor } from "@tiptap/core";
-import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { useOutlineStore } from "@/entities/note/model/use-outline-store";
@@ -8,43 +7,53 @@ import { useT } from "@/shared/i18n/locale-store";
 import { cn } from "@/shared/lib/utils";
 
 import {
-  computeTickRatios,
-  computeVisibleWindow,
   filterMinimapItems,
   findActivePosByCursor,
   findActivePosInView,
-  findNearestTickIndex,
   focusEditorItem,
-  layoutTickPositions,
   listMinimapItems,
+  RAIL_MAX_TICKS,
+  railTickCapacity,
+  railWheelHeight,
+  railWheelSteps,
+  railWheelY,
+  selectRailTicks,
   tickWidthForItem,
   type MinimapItem,
 } from "../lib/outline-items";
+import { railSearchCenterTop, ScrollPeekPreview } from "./scroll-peek-preview";
+import { ScrollPeekControls, ScrollPeekWheel } from "./scroll-peek-wheel";
 
-/** 우측 눈금 레일 너비(px). macOS 오버레이 스크롤바(0px)에서도 안정적인 호버 영역을 확보한다. */
-const RAIL_WIDTH = 20;
-/** macOS 오버레이 스크롤바 썸·오른쪽 패널 리사이즈 핸들(-left-px)과 겹치지 않게 우측에서 띄운다. */
-const RAIL_RIGHT_INSET = 4;
-/** 눈금과 팝오버 카드 사이 간격(px) */
-const POPOVER_GAP = 8;
-const POPOVER_MAX_WIDTH = 288;
-const POPOVER_ESTIMATED_HEIGHT = 320;
-/** 한 번에 팝오버에 보여 줄 최대 항목 수 (넘으면 위·아래 숨겨진 개수를 표시한다) */
-const WINDOW_SIZE = 7;
-/** 인접 눈금 최소 세로 간격(px) */
-const TICK_MIN_GAP = 6;
-/** 눈금 레일 ↔ 팝오버 사이를 마우스가 건널 때 닫히지 않게 두는 유예 시간(ms) */
-const CLOSE_DELAY_MS = 180;
+/** 눈금 레일 너비(px): Orca w-6(24px) */
+const RAIL_WIDTH = 24;
+/** 스크롤러 우측 끝에서 눈금 레일까지 여백(px): Orca right-2.5(10px) — macOS 오버레이 스크롤바·RightPanel 핸들 비간섭 */
+const RAIL_RIGHT_INSET = 10;
+/** 눈금↔미리보기 이동 시 순간 이탈로 닫히지 않게 두는 짧은 유예(ms) */
+const CLOSE_DELAY_MS = 140;
+/** 눈금 바 위를 빠르게 스칠 때 오작동을 막되 반응성을 유지하는 호버 지연(ms) */
+const HOVER_OPEN_DELAY_MS = 80;
 
-interface RailMetrics {
+interface PaneBox {
   left: number;
   top: number;
   width: number;
   height: number;
-  scrollerTop: number;
-  scrollerBottom: number;
-  scrollerWidth: number;
+  scrollbarWidth: number;
   findBarBottom: number;
+}
+
+interface PreviewTarget {
+  pos: number;
+  slot: number;
+  /** 열린 시점의 슬롯 스냅샷을 유지해 포인터 아래 눈금이 갑자기 바뀌지 않게 한다. */
+  ticks: readonly (number | undefined)[];
+  travel: number | null;
+}
+
+interface SearchState {
+  openerPos: number;
+  query: string;
+  selectedPos: number;
 }
 
 export interface ScrollPeekProps {
@@ -66,10 +75,7 @@ const sameItems = (a: MinimapItem[], b: MinimapItem[]) =>
       item.preview === b[i]!.preview,
   );
 
-const sameNumbers = (a: number[], b: number[]) =>
-  a.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) < 0.5);
-
-const sameMetrics = (a: RailMetrics | null, b: RailMetrics | null) =>
+const sameBox = (a: PaneBox | null, b: PaneBox | null) =>
   a === b ||
   (a !== null &&
     b !== null &&
@@ -77,106 +83,110 @@ const sameMetrics = (a: RailMetrics | null, b: RailMetrics | null) =>
     Math.abs(a.top - b.top) < 0.5 &&
     Math.abs(a.width - b.width) < 0.5 &&
     Math.abs(a.height - b.height) < 0.5 &&
-    Math.abs(a.scrollerTop - b.scrollerTop) < 0.5 &&
-    Math.abs(a.scrollerBottom - b.scrollerBottom) < 0.5 &&
-    Math.abs(a.scrollerWidth - b.scrollerWidth) < 0.5 &&
+    Math.abs(a.scrollbarWidth - b.scrollbarWidth) < 0.5 &&
     Math.abs(a.findBarBottom - b.findBarBottom) < 0.5);
 
 /**
- * 글 칸 오른쪽 끝의 눈금 미니맵과 호버 미리보기·검색 팝오버.
- * 평소에는 헤딩(없으면 최상위 문단/블록) 위치에 계층별 길이의 눈금을 표시하고,
- * 마우스를 올리면 왼쪽으로 미리보기·필터 카드를 띄워 클릭으로 바로 이동한다.
+ * Orca NativeChatMessageRail 기반 우측 눈금 미니맵 + 호버 미리보기·검색 팝오버.
+ * 우측 중앙에 촘촘한 원통형 눈금 스택(11px 간격)을 표시하고, 호버 시 위/아래 개수·돋보기와
+ * 왼쪽 플로팅 미리보기 카드를 띄우며, 돋보기 클릭 시 검색 필터 모드로 전환한다.
  */
 export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpen = false }: ScrollPeekProps) {
   const t = useT();
+  const panelId = useId();
+
   const [items, setItems] = useState<MinimapItem[]>(() => listMinimapItems(editor, noteName));
   const [activePos, setActivePos] = useState<number | null>(null);
-  const [railMetrics, setRailMetrics] = useState<RailMetrics | null>(null);
-  const [tickPositions, setTickPositions] = useState<number[]>([]);
+  const [focusPos, setFocusPos] = useState<number | null>(null);
+  const [paneBox, setPaneBox] = useState<PaneBox | null>(null);
+  const [maxTicks, setMaxTicks] = useState(RAIL_MAX_TICKS);
 
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [searchFocused, setSearchFocused] = useState(false);
-  const [hoveredIndex, setHoveredIndex] = useState(0);
-  const [windowStart, setWindowStart] = useState(0);
-  const [anchorY, setAnchorY] = useState(0);
-  const [popoverHeight, setPopoverHeight] = useState(POPOVER_ESTIMATED_HEIGHT);
+  const [target, setTarget] = useState<PreviewTarget | null>(null);
+  const [search, setSearch] = useState<SearchState | null>(null);
 
-  const railRef = useRef<HTMLDivElement>(null);
-  const popoverRef = useRef<HTMLDivElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const marksRef = useRef<HTMLDivElement | null>(null);
+
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const noteNameRef = useRef(noteName);
   noteNameRef.current = noteName;
+
   const pointerInRailRef = useRef(false);
-  const pointerInPopoverRef = useRef(false);
-  const searchFocusedRef = useRef(false);
-  searchFocusedRef.current = searchFocused;
-  const queryRef = useRef(query);
-  queryRef.current = query;
+  const pointerInPreviewRef = useRef(false);
+  const hoverTimerRef = useRef<number | undefined>(undefined);
+  const pendingHoverPosRef = useRef<number | null>(null);
   const closeTimerRef = useRef<number | undefined>(undefined);
   const measureFrameRef = useRef<number | null>(null);
   const activeFrameRef = useRef<number | null>(null);
   const scrollFrameRef = useRef<number | null>(null);
+  const wheelRef = useRef({ position: 0, direction: 0, timer: 0 });
+
+  const cancelHover = useCallback(() => {
+    window.clearTimeout(hoverTimerRef.current);
+    pendingHoverPosRef.current = null;
+  }, []);
 
   const cancelClose = useCallback(() => {
     window.clearTimeout(closeTimerRef.current);
   }, []);
 
-  const closePopover = useCallback(() => {
-    window.clearTimeout(closeTimerRef.current);
-    pointerInPopoverRef.current = false;
-    setOpen(false);
-    setQuery("");
-    setSearchFocused(false);
+  const resetWheel = useCallback(() => {
+    window.clearTimeout(wheelRef.current.timer);
+    wheelRef.current.direction = 0;
+    marksRef.current?.style.removeProperty("--rail-fraction");
   }, []);
+
+  const closePreview = useCallback(() => {
+    cancelHover();
+    cancelClose();
+    resetWheel();
+    pointerInPreviewRef.current = false;
+    setTarget(null);
+  }, [cancelClose, cancelHover, resetWheel]);
+
+  const endSearch = useCallback(() => {
+    cancelHover();
+    cancelClose();
+    resetWheel();
+    pointerInPreviewRef.current = false;
+    setSearch(null);
+    setTarget(null);
+  }, [cancelClose, cancelHover, resetWheel]);
 
   const scheduleClose = useCallback(() => {
     window.clearTimeout(closeTimerRef.current);
     closeTimerRef.current = window.setTimeout(() => {
-      if (pointerInRailRef.current || pointerInPopoverRef.current || searchFocusedRef.current || queryRef.current.trim() !== "") return;
-      setOpen(false);
+      if (pointerInRailRef.current || pointerInPreviewRef.current) return;
+      closePreview();
     }, CLOSE_DELAY_MS);
-  }, []);
+  }, [closePreview]);
 
   const measureLayout = useCallback(() => {
     if (editor.isDestroyed) return;
     const scroller = columnRef.current?.closest<HTMLElement>("[data-note-scroller]");
     if (!scroller) return;
     const rect = scroller.getBoundingClientRect();
-    if (rect.width < 120 || rect.height < 80) {
-      setRailMetrics((prev) => (prev === null ? prev : null));
+    if (rect.width < 160 || rect.height < 120) {
+      setPaneBox((prev) => (prev === null ? prev : null));
       return;
     }
-
     const scrollbarWidth = Math.max(0, scroller.offsetWidth - scroller.clientWidth);
-    const topInset = Math.min(48, Math.max(12, Math.round(rect.height * 0.08)));
-    const bottomInset = Math.min(28, Math.max(12, Math.round(rect.height * 0.05)));
-    const trackHeight = Math.max(24, rect.height - topInset - bottomInset);
     const findBar = scroller.parentElement?.querySelector<HTMLElement>('[role="search"]');
     const findBarBottom = findBar ? findBar.getBoundingClientRect().bottom : rect.top;
 
-    const nextMetrics: RailMetrics = {
-      left: rect.right - scrollbarWidth - RAIL_WIDTH - RAIL_RIGHT_INSET,
-      top: rect.top + topInset,
-      width: RAIL_WIDTH,
-      height: trackHeight,
-      scrollerTop: rect.top,
-      scrollerBottom: rect.bottom,
-      scrollerWidth: rect.width,
+    const nextBox: PaneBox = {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      scrollbarWidth,
       findBarBottom,
     };
-    setRailMetrics((prev) => (sameMetrics(prev, nextMetrics) ? prev : nextMetrics));
-
-    const currentItems = itemsRef.current;
-    if (currentItems.length === 0) {
-      setTickPositions((prev) => (prev.length === 0 ? prev : []));
-      return;
-    }
-    const ratios = computeTickRatios(editor, currentItems, scroller);
-    const nextPositions = layoutTickPositions(ratios, trackHeight, TICK_MIN_GAP);
-    setTickPositions((prev) => (sameNumbers(prev, nextPositions) ? prev : nextPositions));
+    setPaneBox((prev) => (sameBox(prev, nextBox) ? prev : nextBox));
+    setMaxTicks(railTickCapacity(rect.height));
   }, [columnRef, editor]);
 
   const scheduleMeasure = useCallback(() => {
@@ -187,7 +197,6 @@ export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpe
     });
   }, [measureLayout]);
 
-  // 문서 변경(초기 setContent 포함)과 글 제목 변경에 맞춰 항목·눈금·활성 위치를 갱신한다.
   const refreshItems = useCallback(() => {
     if (editor.isDestroyed) return;
     const next = listMinimapItems(editor, noteNameRef.current);
@@ -211,7 +220,7 @@ export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpe
     refreshItems();
   }, [noteName, refreshItems]);
 
-  // FindBar가 열리거나 내부 "바꾸기" 토글로 높이가 달라져도 팝오버가 겹치지 않게 추적한다.
+  // FindBar 열림/바꾸기 확장 시 높이를 실시간 추적한다.
   useEffect(() => {
     scheduleMeasure();
     if (!findOpen) return;
@@ -264,421 +273,410 @@ export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpe
       if (measureFrameRef.current !== null) window.cancelAnimationFrame(measureFrameRef.current);
       if (activeFrameRef.current !== null) window.cancelAnimationFrame(activeFrameRef.current);
       if (scrollFrameRef.current !== null) window.cancelAnimationFrame(scrollFrameRef.current);
+      window.clearTimeout(hoverTimerRef.current);
       window.clearTimeout(closeTimerRef.current);
+      window.clearTimeout(wheelRef.current.timer);
     };
   }, [columnRef, editor, refreshItems, scheduleMeasure]);
 
-  // 팝오버가 열려 있을 때 바깥을 누르면 닫는다 (검색 입력 중에도 깔끔하게 닫히도록).
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-      if (popoverRef.current?.contains(target) || railRef.current?.contains(target)) return;
-      closePopover();
-    };
-    window.addEventListener("pointerdown", onPointerDown, true);
-    return () => window.removeEventListener("pointerdown", onPointerDown, true);
-  }, [closePopover, open]);
-
-  // 팝오버 실제 높이를 재서 화면 아래로 잘리지 않게 맞춘다.
-  useEffect(() => {
-    if (!open || !popoverRef.current) return;
-    const el = popoverRef.current;
-    const updateHeight = () => {
-      const h = el.offsetHeight;
-      if (h > 0) setPopoverHeight((prev) => (Math.abs(prev - h) > 2 ? h : prev));
-    };
-    updateHeight();
-    const observer = new ResizeObserver(updateHeight);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [open]);
-
-  const filteredItems = useMemo(() => filterMinimapItems(items, query), [items, query]);
+  const positions = useMemo(() => new Map(items.map((item, idx) => [item.pos, idx])), [items]);
   const topLevel = useMemo(() => Math.min(...items.map((item) => item.level), 6), [items]);
   const effectiveActivePos = useMemo(() => {
     if (items.length === 0) return null;
-    return items.some((item) => item.pos === activePos) ? activePos : items[0]!.pos;
-  }, [activePos, items]);
+    return positions.has(activePos ?? -1) ? activePos : items[0]!.pos;
+  }, [activePos, items, positions]);
 
-  const clampedHoveredIndex = filteredItems.length === 0 ? -1 : Math.min(filteredItems.length - 1, Math.max(0, hoveredIndex));
-  const maxStart = Math.max(0, filteredItems.length - WINDOW_SIZE);
-  const effectiveWindowStart = Math.min(maxStart, Math.max(0, windowStart));
-  const visibleEnd = Math.min(filteredItems.length, effectiveWindowStart + WINDOW_SIZE);
-  const hiddenAbove = effectiveWindowStart;
-  const hiddenBelow = filteredItems.length - visibleEnd;
-  const visibleSlice = filteredItems.slice(effectiveWindowStart, visibleEnd);
+  const openerPos = search?.openerPos ?? null;
+  const trimmedQuery = search?.query.trim() ?? "";
+  const matches = useMemo(
+    () => (trimmedQuery ? filterMinimapItems(items, trimmedQuery) : null),
+    [items, trimmedQuery],
+  );
+  const results = useMemo(() => matches?.map(({ item }) => item) ?? items, [items, matches]);
 
-  const hoveredItemPos = clampedHoveredIndex >= 0 ? filteredItems[clampedHoveredIndex]?.pos ?? null : null;
+  const resultIndex = useMemo(() => {
+    if (!search || results.length === 0) return -1;
+    const from = positions.get(search.selectedPos) ?? 0;
+    if (!matches) return from;
+    const next = results.findIndex((item) => (positions.get(item.pos) ?? 0) >= from);
+    return next === -1 ? results.length - 1 : next;
+  }, [matches, positions, results, search]);
+  const resultPos = resultIndex >= 0 ? results[resultIndex]?.pos ?? null : null;
 
-  const jumpToItem = useCallback(
-    (item: MinimapItem | undefined) => {
-      if (!item || editor.isDestroyed) return;
-      const ok = focusEditorItem(editor, item.pos);
-      if (!ok) return;
-      setActivePos(item.pos);
-      if (isMain && item.kind === "heading") {
-        useOutlineStore.getState().setActivePos(item.pos);
-      }
-      closePopover();
-    },
-    [closePopover, editor, isMain],
+  const overview = useMemo(
+    () =>
+      selectRailTicks(
+        results,
+        openerPos !== null ? [resultPos, openerPos] : [effectiveActivePos, focusPos],
+        maxTicks,
+      ),
+    [effectiveActivePos, focusPos, maxTicks, openerPos, resultPos, results],
   );
 
-  const hoverRailAt = useCallback(
-    (clientY: number) => {
-      if (!railMetrics || tickPositions.length === 0) return;
-      const localY = clientY - railMetrics.top;
-      const nearest = findNearestTickIndex(tickPositions, localY);
-      if (nearest < 0) return;
-      cancelClose();
-      setOpen(true);
-      if (queryRef.current.trim() === "") {
-        setHoveredIndex(nearest);
-        const win = computeVisibleWindow(itemsRef.current.length, nearest, WINDOW_SIZE);
-        setWindowStart(win.start);
-      }
-      setAnchorY(railMetrics.top + (tickPositions[nearest] ?? localY));
-    },
-    [cancelClose, railMetrics, tickPositions],
-  );
+  const targetIndex = target ? positions.get(target.pos) : undefined;
+  const slots: readonly (MinimapItem | undefined)[] =
+    target && target.ticks.length <= maxTicks
+      ? target.ticks.map((pos) => (pos === undefined ? undefined : items[positions.get(pos) ?? -1]))
+      : overview;
 
-  const shiftWindow = useCallback(
-    (delta: number) => {
-      const next = Math.min(maxStart, Math.max(0, effectiveWindowStart + delta));
-      setWindowStart(next);
-      setHoveredIndex((current) => {
-        if (current < next) return next;
-        if (current >= next + WINDOW_SIZE) return Math.min(filteredItems.length - 1, next + WINDOW_SIZE - 1);
-        return current;
-      });
-    },
-    [effectiveWindowStart, filteredItems.length, maxStart],
-  );
+  const open = !search && target !== null && targetIndex !== undefined && target.slot < slots.length;
+  const ticks: readonly (MinimapItem | undefined)[] = !open
+    ? overview
+    : target.travel === null
+      ? slots
+      : slots.map((_, slot) => items[targetIndex + slot - target.slot]);
 
-  // 긴 목록에서 팝오버 위 휠 스크롤은 에디터 대신 팝오버 구간만 옮긴다 (native non-passive 리스너).
-  const shiftWindowRef = useRef(shiftWindow);
-  shiftWindowRef.current = shiftWindow;
-  const filteredLenRef = useRef(filteredItems.length);
-  filteredLenRef.current = filteredItems.length;
+  const expanded = open || search !== null;
+  const litPos = open ? target.pos : (resultPos ?? openerPos ?? effectiveActivePos);
+  const previewIndex = search ? resultIndex : (targetIndex ?? -1);
+  const searchAnchorPos = target?.pos ?? effectiveActivePos ?? items.at(-1)?.pos ?? null;
+
+  // 검색을 연 항목이 문서 편집으로 사라지면 검색을 닫는다.
   useEffect(() => {
-    if (!open || !popoverRef.current) return;
-    const el = popoverRef.current;
-    const onWheel = (event: WheelEvent) => {
-      if (filteredLenRef.current <= WINDOW_SIZE) return;
-      event.preventDefault();
-      event.stopPropagation();
-      shiftWindowRef.current(event.deltaY > 0 ? 1 : -1);
+    if (openerPos !== null && !positions.has(openerPos)) {
+      endSearch();
+    }
+  }, [endSearch, openerPos, positions]);
+
+  // 검색 모드에서 바깥을 클릭하면 닫는다.
+  useEffect(() => {
+    if (!search) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const node = event.target as Node | null;
+      if (!node) return;
+      if (previewRef.current?.contains(node) || railRef.current?.contains(node)) return;
+      endSearch();
     };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [open]);
+    window.addEventListener("pointerdown", onPointerDown, true);
+    return () => window.removeEventListener("pointerdown", onPointerDown, true);
+  }, [endSearch, search]);
 
-  const onSearchChange = (value: string) => {
-    setQuery(value);
-    setWindowStart(0);
-    setHoveredIndex(0);
+  const showTarget = useCallback(
+    (item: MinimapItem, slot: number, travel: number | null) => {
+      cancelHover();
+      cancelClose();
+      if (search) return;
+      setTarget({ pos: item.pos, slot, ticks: ticks.map((tick) => tick?.pos), travel });
+    },
+    [cancelClose, cancelHover, search, ticks],
+  );
+
+  const move = useCallback(
+    (next: number) => {
+      const clamped = Math.min(results.length - 1, Math.max(0, next));
+      const item = results[clamped];
+      if (!item) return;
+      if (search) {
+        setSearch((current) => (current ? { ...current, selectedPos: item.pos } : null));
+      } else if (open && target && targetIndex !== undefined) {
+        showTarget(item, target.slot, (target.travel ?? 0) + clamped - targetIndex);
+      }
+    },
+    [open, results, search, showTarget, target, targetIndex],
+  );
+
+  const stepTo = useCallback(
+    (next: number) => {
+      resetWheel();
+      move(next);
+    },
+    [move, resetWheel],
+  );
+
+  const pick = useCallback(
+    (item: MinimapItem) => {
+      if (editor.isDestroyed) return;
+      const ok = focusEditorItem(editor, item.pos);
+      if (ok) {
+        setActivePos(item.pos);
+        if (isMain && item.kind === "heading") {
+          useOutlineStore.getState().setActivePos(item.pos);
+        }
+      }
+      if (search) endSearch();
+      else closePreview();
+    },
+    [closePreview, editor, endSearch, isMain, search],
+  );
+
+  const startSearch = useCallback(
+    (pos: number) => {
+      cancelHover();
+      cancelClose();
+      resetWheel();
+      setSearch({ openerPos: pos, query: "", selectedPos: pos });
+    },
+    [cancelClose, cancelHover, resetWheel],
+  );
+
+  // 눈금이나 열린 미리보기 위에서의 휠 스크롤을 네이티브 non-passive 리스너로 받아 항목을 부드럽게 넘긴다.
+  const browseStateRef = useRef({
+    expanded,
+    open,
+    previewIndex,
+    count: results.length,
+    pageSize: ticks.length,
+    move,
+  });
+  browseStateRef.current = {
+    expanded,
+    open,
+    previewIndex,
+    count: results.length,
+    pageSize: ticks.length,
+    move,
   };
 
-  const onSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
-    if (event.key === "Escape") {
+  useEffect(() => {
+    if (!expanded) return;
+    const targets = [railRef.current, previewRef.current].filter(Boolean) as HTMLElement[];
+    const onWheel = (event: WheelEvent) => {
+      const state = browseStateRef.current;
+      if (event.ctrlKey || !event.deltaY || state.previewIndex < 0 || state.count <= 1) return;
       event.preventDefault();
       event.stopPropagation();
-      closePopover();
-      editor.commands.focus();
-      return;
-    }
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      if (filteredItems.length === 0) return;
-      const next = Math.min(filteredItems.length - 1, clampedHoveredIndex + 1);
-      setHoveredIndex(next);
-      if (next >= effectiveWindowStart + WINDOW_SIZE) {
-        setWindowStart(next - WINDOW_SIZE + 1);
+      cancelHover();
+      const input = wheelRef.current;
+      window.clearTimeout(input.timer);
+      const steps = railWheelSteps(event, Math.max(1, state.pageSize));
+      const direction = Math.sign(steps);
+      const start = input.direction !== direction;
+      const distance = start && Math.abs(steps) < 1 ? direction : steps;
+      const previous = start ? state.previewIndex : input.position;
+      input.direction = direction;
+      input.position = Math.max(0, Math.min(state.count - 1, previous + distance));
+      const next = Math.round(input.position);
+      if (state.open) {
+        marksRef.current?.style.setProperty("--rail-fraction", String(input.position - next));
       }
-      return;
-    }
-    if (event.key === "ArrowUp") {
-      event.preventDefault();
-      if (filteredItems.length === 0) return;
-      const next = Math.max(0, clampedHoveredIndex - 1);
-      setHoveredIndex(next);
-      if (next < effectiveWindowStart) {
-        setWindowStart(next);
+      input.timer = window.setTimeout(resetWheel, 140);
+      if (next !== Math.round(previous)) {
+        state.move(next);
       }
-      return;
-    }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      if (clampedHoveredIndex >= 0) jumpToItem(filteredItems[clampedHoveredIndex]);
-    }
-  };
+    };
+    for (const el of targets) el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      for (const el of targets) el.removeEventListener("wheel", onWheel);
+    };
+  }, [cancelHover, expanded, resetWheel, search]);
 
-  const onRailWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-    const scroller = columnRef.current?.closest<HTMLElement>("[data-note-scroller]");
-    if (!scroller) return;
-    scroller.scrollBy({ top: event.deltaY });
-  };
+  if (!paneBox || items.length === 0) return null;
 
-  const openFromKeyboard = () => {
-    if (!railMetrics || items.length === 0) return;
-    const activeIdx = Math.max(0, items.findIndex((item) => item.pos === effectiveActivePos));
-    cancelClose();
-    setOpen(true);
-    setHoveredIndex(activeIdx);
-    setWindowStart(computeVisibleWindow(items.length, activeIdx, WINDOW_SIZE).start);
-    setAnchorY(railMetrics.top + (tickPositions[activeIdx] ?? railMetrics.height / 2));
-    window.requestAnimationFrame(() => searchInputRef.current?.focus());
-  };
+  const railRight = paneBox.scrollbarWidth + RAIL_RIGHT_INSET;
+  const previewRightOffset = railRight + RAIL_WIDTH;
+  const minTop = Math.max(8, paneBox.findBarBottom - paneBox.top + 8);
+  const tabPos =
+    openerPos ??
+    [focusPos, effectiveActivePos].find((pos) => pos !== null && ticks.some((item) => item?.pos === pos)) ??
+    (open ? target.pos : ticks.find(Boolean)?.pos ?? null);
 
-  if (!railMetrics || items.length === 0) return null;
-
-  const popoverWidth = Math.min(POPOVER_MAX_WIDTH, Math.max(200, railMetrics.scrollerWidth - RAIL_WIDTH - 24));
-  const minPopoverTop = Math.max(railMetrics.scrollerTop + 8, railMetrics.findBarBottom + 8);
-  const maxPopoverTop = Math.max(minPopoverTop, Math.min(window.innerHeight - 12, railMetrics.scrollerBottom - 8) - popoverHeight);
-  const popoverTop = Math.min(maxPopoverTop, Math.max(minPopoverTop, anchorY - popoverHeight / 2));
+  const previewOffset =
+    target && !search && slots.length > 0
+      ? railWheelY(target.slot + 0.5, slots.length) - railWheelHeight(slots.length) / 2
+      : 0;
 
   return createPortal(
-    <>
-      {/* 우측 세로 눈금 미니맵 레일 */}
+    <div
+      ref={overlayRef}
+      style={{
+        left: paneBox.left,
+        top: paneBox.top,
+        width: paneBox.width,
+        height: paneBox.height,
+      }}
+      className="pointer-events-none fixed z-20"
+    >
+      {/* Orca 스타일 우측 중앙 컴팩트 눈금 스택 */}
       <div
         ref={railRef}
-        role="navigation"
-        tabIndex={0}
+        role="toolbar"
         aria-label={t("문서 미니맵")}
+        aria-orientation="vertical"
         data-testid="scroll-rail"
         data-minimap-mode={items[0]?.kind}
         style={{
-          left: railMetrics.left,
-          top: railMetrics.top,
-          width: railMetrics.width,
-          height: railMetrics.height,
+          right: railRight,
+          top: search ? railSearchCenterTop(paneBox.height, items.length, results.length, minTop) : "50%",
         }}
-        onPointerEnter={(event) => {
+        onPointerEnter={() => {
           pointerInRailRef.current = true;
-          hoverRailAt(event.clientY);
-        }}
-        onPointerMove={(event) => {
-          pointerInRailRef.current = true;
-          hoverRailAt(event.clientY);
+          cancelClose();
         }}
         onPointerLeave={() => {
           pointerInRailRef.current = false;
-          scheduleClose();
+          cancelHover();
+          if (!search) scheduleClose();
         }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            openFromKeyboard();
+        onPointerDown={cancelHover}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null) && !search) {
+            setFocusPos(null);
+            closePreview();
           }
         }}
-        onClick={(event) => {
-          const nearest = findNearestTickIndex(tickPositions, event.clientY - railMetrics.top);
-          if (nearest >= 0) jumpToItem(items[nearest]);
+        onKeyDown={(event) => {
+          if (event.defaultPrevented || tabPos === null) return;
+          if (event.key === "Escape") {
+            cancelHover();
+            if (open) {
+              event.preventDefault();
+              event.stopPropagation();
+              closePreview();
+            }
+            return;
+          }
+          if (event.altKey && event.key === "ArrowDown" && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+            event.preventDefault();
+            startSearch(tabPos);
+            return;
+          }
+          if (open && targetIndex !== undefined && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+            event.preventDefault();
+            event.stopPropagation();
+            stepTo(targetIndex + (event.key === "ArrowDown" ? 1 : -1));
+          }
         }}
-        onWheel={onRailWheel}
-        className="fixed z-20 cursor-pointer rounded-sm outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        className={cn(
+          "pointer-events-auto absolute z-30 flex w-6 -translate-y-1/2 flex-col select-none",
+          search && "motion-safe:transition-[top] motion-safe:duration-200 motion-safe:ease-out",
+        )}
       >
-        {items.map((item, index) => {
-          const y = tickPositions[index] ?? 0;
+        {previewIndex >= 0 && (
+          <ScrollPeekControls
+            open={expanded}
+            index={previewIndex}
+            total={results.length}
+            onSearch={!search && target && searchAnchorPos !== null ? () => startSearch(searchAnchorPos) : undefined}
+          />
+        )}
+
+        {ticks.map((item, slot) => {
+          const height = railWheelY(slot + 1, ticks.length) - railWheelY(slot, ticks.length);
+          if (!item) return <div key={`gap-${slot}`} style={{ height }} />;
+
+          const isLit = item.pos === litPos;
           const isActive = item.pos === effectiveActivePos;
-          const isHovered = open && item.pos === hoveredItemPos;
-          const state = isActive ? "active" : isHovered ? "hovered" : "idle";
-          const width = tickWidthForItem(item, topLevel, state);
-          const depth = item.kind === "heading" ? Math.max(0, item.level - topLevel) : 0;
+          const isTabStop = item.pos === tabPos;
+          const tickWidth = tickWidthForItem(
+            item,
+            topLevel,
+            isLit ? (expanded ? "selected" : "active") : expanded ? "expanded" : "idle",
+          );
 
           return (
-            <span
+            <button
               key={item.pos}
+              type="button"
+              tabIndex={isTabStop ? 0 : -1}
               data-testid="minimap-tick"
               data-level={item.level}
               data-active={isActive ? "true" : undefined}
-              data-hovered={isHovered ? "true" : undefined}
-              style={{
-                top: y,
-                width,
-                height: isActive ? 3 : isHovered ? 2.5 : 2,
+              data-hovered={expanded && isLit ? "true" : undefined}
+              aria-label={item.title}
+              aria-current={isActive ? "true" : undefined}
+              onPointerEnter={(event) => {
+                if (search || event.pointerType === "touch") return;
+                cancelClose();
+                if (open) {
+                  resetWheel();
+                  showTarget(item, slot, target?.travel ?? null);
+                  return;
+                }
+                if (pendingHoverPosRef.current === item.pos) return;
+                cancelHover();
+                pendingHoverPosRef.current = item.pos;
+                hoverTimerRef.current = window.setTimeout(() => {
+                  pendingHoverPosRef.current = null;
+                  showTarget(item, slot, null);
+                }, HOVER_OPEN_DELAY_MS);
               }}
-              className={cn(
-                "pointer-events-none absolute right-1.5 -translate-y-1/2 rounded-full transition-[width,height,background-color] duration-150 ease-out",
-                isActive
-                  ? "bg-foreground"
-                  : isHovered
-                    ? "bg-foreground/75"
-                    : depth === 0
-                      ? "bg-foreground/45"
-                      : depth === 1
-                        ? "bg-foreground/34"
-                        : "bg-foreground/26",
-              )}
-            />
+              onPointerMove={(event) => {
+                if (search || event.pointerType === "touch") return;
+                if (open && target?.pos !== item.pos) {
+                  resetWheel();
+                  showTarget(item, slot, target?.travel ?? null);
+                }
+              }}
+              onMouseDown={(event) => event.preventDefault()}
+              onFocus={(event) => {
+                setFocusPos(item.pos);
+                if (event.currentTarget.matches(":focus-visible") && !search) {
+                  showTarget(item, slot, null);
+                }
+              }}
+              onClick={() => pick(item)}
+              style={{ height }}
+              className="flex w-full shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <span
+                aria-hidden
+                style={{
+                  width: tickWidth,
+                  height: isLit ? (expanded ? 2.5 : 2.5) : 2,
+                }}
+                className={cn(
+                  "rounded-full bg-foreground transition-[width,opacity] duration-150 ease-out motion-reduce:transition-none",
+                  !isLit ? "opacity-0" : expanded ? "opacity-100" : "opacity-80",
+                  open && target?.travel !== null && "transition-none",
+                )}
+              />
+            </button>
           );
         })}
+
+        <ScrollPeekWheel
+          marksRef={marksRef}
+          expanded={expanded}
+          selectedPos={litPos}
+          topLevel={topLevel}
+          ticks={ticks}
+          travel={target?.travel ?? 0}
+        />
       </div>
 
-      {/* 호버 미리보기 & 빠른 필터 검색 팝오버 (우측 pr-2 투명 브리지로 눈금↔팝오버 이동 시 닫힘 방지) */}
-      {open && (
-        <div
-          ref={popoverRef}
-          style={{ top: popoverTop, right: window.innerWidth - railMetrics.left, width: popoverWidth + POPOVER_GAP }}
+      {/* Orca 스타일 왼쪽 플로팅 미리보기 / 검색 카드 */}
+      {expanded && (
+        <ScrollPeekPreview
+          previewRef={previewRef}
+          items={results}
+          results={matches}
+          topLevel={topLevel}
+          index={previewIndex}
+          offset={previewOffset}
+          open={expanded}
+          paneHeight={paneBox.height}
+          paneWidth={paneBox.width}
+          rightOffset={previewRightOffset}
+          minTop={minTop}
+          onPick={pick}
           onPointerEnter={() => {
-            pointerInPopoverRef.current = true;
+            pointerInPreviewRef.current = true;
             cancelClose();
           }}
           onPointerLeave={() => {
-            pointerInPopoverRef.current = false;
-            scheduleClose();
+            pointerInPreviewRef.current = false;
+            if (!search) scheduleClose();
           }}
-          className="fixed z-40 pr-2"
-        >
-        <div
-          role="dialog"
-          aria-label={t("항목 미리보기")}
-          data-testid="scroll-peek-popover"
-          className="overflow-hidden rounded-xl border bg-card/95 text-card-foreground shadow-xl backdrop-blur-md"
-        >
-          {/* 상단 돋보기 빠른 필터 바 */}
-          <div className="flex items-center gap-1.5 border-b px-2.5 py-2">
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={t("항목 필터")}
-              onClick={() => searchInputRef.current?.focus()}
-              className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <Search className="size-3.5" />
-            </button>
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={query}
-              onChange={(event) => onSearchChange(event.target.value)}
-              onFocus={() => {
-                cancelClose();
-                setSearchFocused(true);
-              }}
-              onBlur={() => {
-                setSearchFocused(false);
-                scheduleClose();
-              }}
-              onKeyDown={onSearchKeyDown}
-              placeholder={t("항목 찾기…")}
-              aria-label={t("항목 필터")}
-              data-testid="minimap-search-input"
-              className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground/70 outline-none"
-            />
-            {query ? (
-              <button
-                type="button"
-                aria-label={t("검색어 지우기")}
-                onClick={() => {
-                  onSearchChange("");
-                  searchInputRef.current?.focus();
-                }}
-                className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              >
-                <X className="size-3" />
-              </button>
-            ) : null}
-            <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
-              {filteredItems.length === 0 ? "0" : `${clampedHoveredIndex + 1}/${filteredItems.length}`}
-            </span>
-          </div>
-
-          {/* 항목 목록 + 위/아래 숨겨진 개수 + 호버/활성 미리보기 */}
-          <div className="p-1.5">
-            {hiddenAbove > 0 && (
-              <button
-                type="button"
-                data-testid="minimap-more-above"
-                onClick={() => shiftWindow(-3)}
-                className="mb-0.5 flex w-full items-center justify-center gap-1 rounded-md py-1 text-[11px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground tabular-nums"
-              >
-                <ChevronUp className="size-3" />
-                {t("위에 {count}개 더", { count: hiddenAbove })}
-              </button>
-            )}
-
-            {filteredItems.length === 0 ? (
-              <div className="px-2.5 py-6 text-center text-xs text-muted-foreground">{t("일치하는 항목이 없어요")}</div>
-            ) : (
-              <ol className="space-y-0.5">
-                {visibleSlice.map((item, offset) => {
-                  const index = effectiveWindowStart + offset;
-                  const isActive = item.pos === effectiveActivePos;
-                  const isFocused = index === clampedHoveredIndex;
-                  const depth = item.kind === "heading" ? Math.min(3, Math.max(0, item.level - topLevel)) : 0;
-
-                  return (
-                    <li key={item.pos}>
-                      <button
-                        type="button"
-                        data-testid="minimap-item"
-                        data-active={isActive ? "true" : undefined}
-                        data-focused={isFocused ? "true" : undefined}
-                        aria-current={isActive ? "location" : undefined}
-                        onPointerEnter={() => setHoveredIndex(index)}
-                        onClick={() => jumpToItem(item)}
-                        style={{ paddingLeft: `${0.625 + depth * 0.625}rem` }}
-                        className={cn(
-                          "group/item relative block w-full rounded-lg py-1.5 pr-2.5 text-left transition-colors duration-100",
-                          isFocused
-                            ? "bg-accent/85 text-foreground"
-                            : "text-muted-foreground/75 hover:bg-accent/50 hover:text-foreground",
-                        )}
-                      >
-                        {isActive && (
-                          <span
-                            aria-hidden
-                            className="absolute top-2 bottom-2 left-1 w-0.5 rounded-full bg-foreground"
-                          />
-                        )}
-                        <div
-                          className={cn(
-                            "text-xs leading-snug",
-                            isFocused
-                              ? item.preview
-                                ? "truncate font-semibold text-foreground"
-                                : "line-clamp-2 font-semibold text-foreground"
-                              : "truncate",
-                            !isFocused && isActive && "font-medium text-foreground/80",
-                          )}
-                        >
-                          {item.title}
-                        </div>
-                        {isFocused && item.preview && (
-                          <p
-                            data-testid="minimap-preview"
-                            className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground"
-                          >
-                            {item.preview}
-                          </p>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-
-            {hiddenBelow > 0 && (
-              <button
-                type="button"
-                data-testid="minimap-more-below"
-                onClick={() => shiftWindow(3)}
-                className="mt-0.5 flex w-full items-center justify-center gap-1 rounded-md py-1 text-[11px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground tabular-nums"
-              >
-                <ChevronDown className="size-3" />
-                {t("아래에 {count}개 더", { count: hiddenBelow })}
-              </button>
-            )}
-          </div>
-        </div>
-        </div>
+          search={
+            search && {
+              panelId,
+              query: search.query,
+              positions,
+              onQuery: (query) => {
+                resetWheel();
+                setSearch((current) => (current ? { ...current, query, selectedPos: current.openerPos } : null));
+              },
+              onMove: stepTo,
+              onClose: () => {
+                endSearch();
+                editor.commands.focus();
+              },
+              onFocusLeave: endSearch,
+            }
+          }
+        />
       )}
-    </>,
+    </div>,
     document.body,
   );
 }

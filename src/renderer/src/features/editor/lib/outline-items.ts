@@ -19,11 +19,15 @@ export interface MinimapItem {
   preview: string;
 }
 
-export interface VisibleWindow {
+export interface MinimapTextMatch {
   start: number;
   end: number;
-  hiddenAbove: number;
-  hiddenBelow: number;
+}
+
+export interface MinimapSearchResult {
+  item: MinimapItem;
+  titleMatch: MinimapTextMatch | null;
+  previewMatch: MinimapTextMatch | null;
 }
 
 const MAX_PREVIEW_CHARS = 180;
@@ -32,11 +36,36 @@ const MAX_PREVIEW_BLOCKS = 2;
 /** 화면 위쪽 기준선(px). 이 안으로 올라온 마지막 항목을 지금 읽는 위치로 본다. */
 export const IN_VIEW_THRESHOLD_PX = 120;
 
+/** Orca NativeChatMessageRail 기준 상수 */
+export const RAIL_MAX_TICKS = 20;
+export const RAIL_MIN_TICKS = 3;
+/** 눈금 하나의 세로 간격(px): 2px 눈금 위아래 4.5px 여백 (Orca NATIVE_CHAT_RAIL_TICK_PITCH_PX) */
+export const RAIL_TICK_PITCH_PX = 11;
+/** 중앙 정렬 레일이 화면 높이의 최대 70%만 차지하도록 제한 */
+const RAIL_MAX_HEIGHT_SHARE = 0.7;
+/** 원통 투영 반각(rad) — Orca native-chat-rail-wheel.ts의 HALF_ARC = 1.06 */
+const HALF_ARC = 1.06;
+const WHEEL_STEP_PX = 48;
+const NOTCH_DELTA = 120;
+
 const collapseWhitespace = (text: string) => text.replace(/\s+/g, " ").trim();
 
 function truncate(text: string, max: number) {
   if (text.length <= max) return text;
   return `${text.slice(0, max - 1).trimEnd()}…`;
+}
+
+/** 본문 첫 줄의 숨김 제목(글 제목과 같은 h1)이나 빈 제목을 거른다. */
+function isVisibleHeading(node: ProseMirrorNode, index: number, noteName: string): boolean {
+  if (node.type.name !== "heading") return false;
+  if (index === 0 && isTitleHeading(node.textContent, noteName)) return false;
+  return node.textContent.trim() !== "";
+}
+
+function resolveNodeElement(editor: Editor, pos: number): HTMLElement | null {
+  if (pos < 0 || pos >= editor.state.doc.content.size) return null;
+  const dom = editor.view.nodeDOM(pos);
+  return dom instanceof HTMLElement ? dom : null;
 }
 
 /** 블록 노드에서 읽을 수 있는 짧은 텍스트를 뽑는다 (이미지/임베드만 있는 문단도 라벨·파일명으로 표시). */
@@ -57,7 +86,7 @@ function extractBlockText(node: ProseMirrorNode): string {
   return collapseWhitespace(fallback);
 }
 
-/** 코드블록처럼 줄바꿈이 의미 있는 노드에서 첫 줄과 나머지 줄을 나눈다. */
+/** 줄바꿈이나 문장 경계로 블록 텍스트를 제목과 1~2줄 미리보기로 나눈다. */
 function splitBlockTitleAndPreview(node: ProseMirrorNode, text: string): { title: string; preview: string } {
   const rawLines = node.textContent
     .split(/\r?\n/)
@@ -69,7 +98,6 @@ function splitBlockTitleAndPreview(node: ProseMirrorNode, text: string): { title
       preview: truncate(rawLines.slice(1).join(" "), MAX_PREVIEW_CHARS),
     };
   }
-  // 한 줄 문단이면 첫 문장과 뒤 문장으로 나누어 제목·미리보기를 자연스럽게 구성한다.
   const sentenceBreak = /([.!?。…])\s+(.+)/.exec(text);
   if (sentenceBreak && sentenceBreak.index !== undefined) {
     const end = sentenceBreak.index + sentenceBreak[1]!.length;
@@ -83,19 +111,6 @@ function splitBlockTitleAndPreview(node: ProseMirrorNode, text: string): { title
     }
   }
   return { title: truncate(text, MAX_TITLE_CHARS), preview: "" };
-}
-
-/** 본문 첫 줄의 숨김 제목(글 제목과 같은 h1)이나 빈 제목을 거른다. */
-function isVisibleHeading(node: ProseMirrorNode, index: number, noteName: string): boolean {
-  if (node.type.name !== "heading") return false;
-  if (index === 0 && isTitleHeading(node.textContent, noteName)) return false;
-  return node.textContent.trim() !== "";
-}
-
-function resolveNodeElement(editor: Editor, pos: number): HTMLElement | null {
-  if (pos < 0 || pos >= editor.state.doc.content.size) return null;
-  const dom = editor.view.nodeDOM(pos);
-  return dom instanceof HTMLElement ? dom : null;
 }
 
 /** 글의 제목 목록(#, ##, …). 본문 첫 줄이 글 제목과 같은 숨김 h1이면 제외한다. */
@@ -211,93 +226,129 @@ export function focusEditorItem(editor: Editor, pos: number, options?: { heading
   return true;
 }
 
-/** 각 항목의 문서 내 세로 위치 비율(0~1)을 실제 DOM 좌표로 계산한다. */
-export function computeTickRatios(editor: Editor, items: readonly { pos: number }[], scroller: HTMLElement): number[] {
-  if (items.length === 0) return [];
-  const scrollerRect = scroller.getBoundingClientRect();
-  const totalHeight = Math.max(scroller.scrollHeight, scroller.clientHeight, 1);
-  return items.map((item, index) => {
-    const dom = resolveNodeElement(editor, item.pos);
-    if (!dom) return items.length === 1 ? 0 : index / (items.length - 1);
-    const docY = dom.getBoundingClientRect().top - scrollerRect.top + scroller.scrollTop;
-    return Math.min(1, Math.max(0, docY / totalHeight));
-  });
+/** 화면 높이에 맞춰 한 번에 표시할 수 있는 최대 눈금 개수 (Orca nativeChatRailTickCapacity) */
+export function railTickCapacity(paneHeight: number): number {
+  const fit = Math.floor((paneHeight * RAIL_MAX_HEIGHT_SHARE) / RAIL_TICK_PITCH_PX);
+  return Math.min(RAIL_MAX_TICKS, Math.max(RAIL_MIN_TICKS, fit));
 }
 
 /**
- * 비율(0~1)을 트랙 높이(px) 좌표로 배치하되, 인접 눈금이 겹치지 않도록 최소 간격을 보장한다.
- * 항목 수가 많아도 트랙 범위 [0, trackHeight] 밖으로 넘치지 않는다.
+ * 항목 수가 maxTicks를 넘을 때 양 끝·활성·포커스 항목을 반드시 유지하면서 고르게 샘플링한다.
+ * (Orca selectNativeChatRailTicks 동일 알고리즘)
  */
-export function layoutTickPositions(ratios: readonly number[], trackHeight: number, minGap = 6): number[] {
-  const count = ratios.length;
-  if (count === 0) return [];
-  const height = Math.max(0, trackHeight);
-  if (count === 1) return [Math.min(height, Math.max(0, ratios[0]! * height))];
+export function selectRailTicks(
+  items: readonly MinimapItem[],
+  keepPositions: readonly (number | null)[] = [],
+  maxTicks = RAIL_MAX_TICKS,
+): MinimapItem[] {
+  if (items.length <= maxTicks) return [...items];
 
-  const gap = Math.min(minGap, height / (count - 1));
-  const ys = ratios.map((ratio) => Math.min(height, Math.max(0, ratio * height)));
-
-  for (let i = 1; i < count; i++) {
-    if (ys[i]! < ys[i - 1]! + gap) ys[i] = ys[i - 1]! + gap;
+  const maxIndex = items.length - 1;
+  const sampled = new Set<number>();
+  for (let slot = 0; slot < maxTicks; slot += 1) {
+    sampled.add(Math.round((slot * maxIndex) / (maxTicks - 1)));
   }
-  if (ys[count - 1]! > height) {
-    ys[count - 1] = height;
-    for (let i = count - 2; i >= 0; i--) {
-      if (ys[i]! > ys[i + 1]! - gap) ys[i] = ys[i + 1]! - gap;
+
+  const kept = new Set<number>([0, maxIndex]);
+  for (const pos of keepPositions) {
+    if (pos === null) continue;
+    const index = items.findIndex((item) => item.pos === pos);
+    if (index >= 0) kept.add(index);
+  }
+  for (const keep of kept) {
+    if (sampled.has(keep)) continue;
+    sampled.add(keep);
+    let evict: number | null = null;
+    let evictDistance = Number.POSITIVE_INFINITY;
+    for (const index of sampled) {
+      const distance = Math.abs(index - keep);
+      if (!kept.has(index) && distance < evictDistance) {
+        evict = index;
+        evictDistance = distance;
+      }
     }
+    if (evict !== null) sampled.delete(evict);
   }
-  return ys.map((y) => Math.min(height, Math.max(0, y)));
+
+  return Array.from(sampled)
+    .sort((left, right) => left - right)
+    .map((index) => items[index]!);
 }
 
-/** 트랙 안 세로 좌표(localY)에서 가장 가까운 눈금 인덱스를 찾는다. */
-export function findNearestTickIndex(positions: readonly number[], localY: number): number {
-  if (positions.length === 0) return -1;
-  let bestIndex = 0;
-  let bestDist = Math.abs(positions[0]! - localY);
-  for (let i = 1; i < positions.length; i++) {
-    const dist = Math.abs(positions[i]! - localY);
-    if (dist < bestDist) {
-      bestDist = dist;
-      bestIndex = i;
-    }
-  }
-  return bestIndex;
+/** 원통 투영 눈금 휠 전체 높이(px) */
+export function railWheelHeight(count: number): number {
+  return count * RAIL_TICK_PITCH_PX;
 }
 
-/** 제목 또는 본문 미리보기에서 검색어에 일치하는 항목만 거른다. */
-export function filterMinimapItems(items: readonly MinimapItem[], query: string): MinimapItem[] {
+/** 원통 호 위에서 slot의 세로 좌표(px) (Orca railWheelY) */
+export function railWheelY(slot: number, count: number): number {
+  if (count <= 0) return 0;
+  if (count === 1) return slot * RAIL_TICK_PITCH_PX;
+  const half = railWheelHeight(count) / 2;
+  const angle = ((slot * 2) / count - 1) * HALF_ARC;
+  return half * (1 + Math.sin(angle) / Math.sin(HALF_ARC));
+}
+
+/** 원통 호 위에서 slot 중심의 깊이 계수(0~1) — 가장자리로 갈수록 좁고 옅어짐 (Orca railWheelDepth) */
+export function railWheelDepth(slot: number, count: number): number {
+  if (count <= 1) return 1;
+  return Math.cos((((slot + 0.5) * 2) / count - 1) * HALF_ARC);
+}
+
+/** 마우스 휠 노치와 트랙패드 스크롤을 항목 이동 단위로 변환 (Orca railWheelSteps) */
+export function railWheelSteps(event: WheelEvent, pageSize: number): number {
+  const { deltaMode, deltaY } = event;
+  if (deltaMode === WheelEvent.DOM_DELTA_PAGE) return deltaY * pageSize;
+  if (deltaMode === WheelEvent.DOM_DELTA_LINE) return Math.sign(deltaY) * Math.max(1, Math.round(Math.abs(deltaY) / 3));
+  if ("wheelDeltaY" in event && typeof (event as { wheelDeltaY?: unknown }).wheelDeltaY === "number") {
+    const wheelDeltaY = (event as { wheelDeltaY: number }).wheelDeltaY;
+    const notches = Math.abs(wheelDeltaY) / NOTCH_DELTA;
+    if (notches > 0 && Number.isInteger(notches)) return Math.sign(deltaY) * notches;
+  }
+  return deltaY / WHEEL_STEP_PX;
+}
+
+function findMatch(text: string, needle: string): MinimapTextMatch | null {
+  const at = text.toLowerCase().indexOf(needle);
+  return at === -1 ? null : { start: at, end: at + needle.length };
+}
+
+/** 제목 또는 본문 미리보기에서 검색어와 일치하는 항목과 강조 범위를 돌려준다. */
+export function filterMinimapItems(items: readonly MinimapItem[], query: string): MinimapSearchResult[] {
   const needle = query.trim().toLowerCase();
-  if (!needle) return [...items];
-  return items.filter(
-    (item) => item.title.toLowerCase().includes(needle) || item.preview.toLowerCase().includes(needle),
-  );
+  if (!needle) {
+    return items.map((item) => ({ item, titleMatch: null, previewMatch: null }));
+  }
+  const results: MinimapSearchResult[] = [];
+  for (const item of items) {
+    const titleMatch = findMatch(item.title, needle);
+    const previewMatch = findMatch(item.preview, needle);
+    if (titleMatch || previewMatch) {
+      results.push({ item, titleMatch, previewMatch });
+    }
+  }
+  return results;
 }
 
-/** 긴 목록에서 기준 항목(focusIndex) 중심으로 보여 줄 구간과 위·아래 숨겨진 개수를 계산한다. */
-export function computeVisibleWindow(total: number, focusIndex: number, maxVisible: number): VisibleWindow {
-  if (total <= 0 || maxVisible <= 0) return { start: 0, end: 0, hiddenAbove: 0, hiddenBelow: 0 };
-  if (total <= maxVisible) return { start: 0, end: total, hiddenAbove: 0, hiddenBelow: 0 };
-
-  const clampedFocus = Math.min(total - 1, Math.max(0, focusIndex));
-  const half = Math.floor(maxVisible / 2);
-  let start = clampedFocus - half;
-  if (start < 0) start = 0;
-  if (start + maxVisible > total) start = total - maxVisible;
-  const end = start + maxVisible;
-  return { start, end, hiddenAbove: start, hiddenBelow: total - end };
-}
-
-/** 눈금 너비(px): 상위 제목은 길게, 하위 제목은 짧게 계층을 구분하고 활성/호버 시 강조한다. */
+/**
+ * 눈금 너비(px): Orca의 촘촘한 2px 눈금 비율(닫힘 8~12px / 펼침 12~16px / 선택 20px)을 유지하면서
+ * 상위 헤딩은 길게, 하위 헤딩은 짧게 계층을 구분한다.
+ */
 export function tickWidthForItem(
   item: Pick<MinimapItem, "kind" | "level">,
   topLevel: number,
-  state: "idle" | "hovered" | "active",
+  state: "idle" | "active" | "expanded" | "selected",
 ): number {
-  if (item.kind === "block") {
-    return state === "active" ? 14 : state === "hovered" ? 12 : 10;
+  const depth = item.kind === "heading" ? Math.max(0, item.level - topLevel) : 1;
+  if (state === "selected") {
+    return depth === 0 ? 20 : depth === 1 ? 18 : 16;
   }
-  const depth = Math.max(0, item.level - topLevel);
-  const base = depth === 0 ? 13 : depth === 1 ? 9 : 6;
-  const boost = state === "active" ? 3 : state === "hovered" ? 2 : 0;
-  return base + boost;
+  if (state === "active") {
+    return depth === 0 ? 15 : depth === 1 ? 12 : 10;
+  }
+  if (state === "expanded") {
+    return depth === 0 ? 16 : depth === 1 ? 13 : 10;
+  }
+  // idle (닫힘 상태 비활성 눈금)
+  return depth === 0 ? 11 : depth === 1 ? 8 : 6;
 }
