@@ -12,7 +12,8 @@
 
 처음 찍을 때는 `pnpm exec playwright-core install chromium-headless-shell ffmpeg` 가 한 번 필요합니다.
 
-- 공개되는 지도라 카드에 `agent`(코드 경로, 테스트 경로)를 넣지 않습니다.
+- 읽기 모드(`--reader`)로 만듭니다. 카드에서 `title`, `subtitle`, `what`, `when` 만 보이고, `when` 은 "언제 보이나요" 아래에 나오니 화면을 여는 방법을 적습니다.
+- 저장소도 공개라 카드에 `agent`(코드 경로, 테스트 경로)를 넣지 않습니다.
 - 글은 `scripts/demo-content.mjs` 의 견본만 씁니다. 실제 글로 찍지 않습니다.
 - `serve-app.mjs` 가 앱을 창 없이 띄우고, 같은 화면을 브라우저 주소로 엽니다. `featuremap capture` 는 웹 주소만 찍을 수 있어서입니다.
 - featuremap 을 새 버전으로 바꾸려면 `map.mjs` 의 `FEATUREMAP_COMMIT` 만 고치고 다시 build 합니다.

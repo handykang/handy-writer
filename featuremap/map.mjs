@@ -7,11 +7,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const FEATUREMAP_COMMIT = "c4a4ac4b284e376f1447c0238519214c7fef5f92";
+const FEATUREMAP_COMMIT = "06b8bf2be7cab20b57086b058bdc08b1cccc5ad3";
 const FEATUREMAP_REPOSITORY = "https://github.com/handykang/featuremap.git";
 
 const MAP = import.meta.dirname;
-const SITE_MAP = path.resolve(MAP, "../site/public/featuremap");
+const SITE = path.resolve(MAP, "../site/public");
 
 function installFeaturemap() {
   const folder = path.join(os.homedir(), ".cache/handy-writer/featuremap", FEATUREMAP_COMMIT);
@@ -33,24 +33,16 @@ const cardsByFlow = () =>
     .readdirSync(path.join(MAP, "flows"))
     .map((file) => JSON.parse(fs.readFileSync(path.join(MAP, "flows", file), "utf8")).cards.map(({ id }) => id));
 
-/** 뷰어에는 홈으로 돌아갈 길이 없어서, 지도 위에 사이트 머리글을 붙인다. */
-function addSiteHeader(file) {
-  const header = fs.readFileSync(path.join(MAP, "site-header.html"), "utf8");
-  const html = fs
-    .readFileSync(file, "utf8")
-    .replace('<html lang="en">', '<html lang="ko">')
-    .replace("<head>", '<head>\n    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />')
-    .replace("<body>", `<body>\n${header}`);
-  fs.writeFileSync(file, html);
-}
-
 const [command, ...options] = process.argv.slice(2);
 const cli = installFeaturemap();
 const featuremap = (...args) => execFileSync(process.execPath, [cli, ...args], { stdio: "inherit" });
 
 if (command === "build") {
-  featuremap("build", MAP, "--out", SITE_MAP, "--title", "Handy Writer 화면 지도", ...options);
-  addSiteHeader(path.join(SITE_MAP, "index.html"));
+  const reader = ["--reader", "--home", "/", "--theme", "light", "--logo", path.join(SITE, "favicon.svg"), "--base", "/featuremap/"];
+  featuremap("build", MAP, "--out", path.join(SITE, "featuremap"), "--title", "Handy Writer 화면 지도", ...reader, ...options);
+  // 읽기 모드는 파비콘을 넣지 않는다.
+  const page = path.join(SITE, "featuremap/index.html");
+  fs.writeFileSync(page, fs.readFileSync(page, "utf8").replace("</title>", '</title>\n    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />'));
 } else if (command === "capture" || command === "record") {
   const { serveApp } = await import("./serve-app.mjs");
   /** 앱 하나를 띄워 `turns` 를 차례로 돌린다. 모두 성공하면 true */

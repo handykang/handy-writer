@@ -42,6 +42,8 @@ const pauseToLook = (page) => page.waitForTimeout(1200);
 
 /** record 의 `type` 은 글 전체를 지우고 쓰기 때문에, 문단을 누른 다음 직접 이어 쓴다. */
 async function continueParagraph(page, sentence) {
+  // 누른 직후에는 커서가 아직 자리 잡지 않아, 문단 끝으로 옮긴 것이 무시될 때가 있다.
+  await page.waitForTimeout(POPUP_MS);
   await page.keyboard.press(process.platform === "darwin" ? "Alt+ArrowDown" : "End");
   await page.keyboard.type(` ${sentence}`, { delay: 90 });
 }
