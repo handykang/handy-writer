@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { createReporter, launchApp, MOD, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_END, MOD, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const remote = fs.mkdtempSync(path.join(os.tmpdir(), "hw-remote-"));
@@ -30,7 +30,7 @@ const { page, ws, logs } = env;
 // 다른 글은 밖에서 고쳐 둔다 (커밋에 들어가면 안 된다).
 fs.writeFileSync(path.join(ws, "다른 글.md"), "다른 글을 고침\n");
 await page.locator(".note-prose p").first().click();
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await page.keyboard.type(" 더 씀");
 await page.keyboard.press(`${MOD}+s`);
 await sleep(1500);

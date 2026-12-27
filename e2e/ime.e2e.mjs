@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, DOC_END, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
+import { createReporter, DOC_END, launchApp, LINE_END, MOD, OUT, sleep } from "./helpers.mjs";
 
 const { assert, ok } = createReporter();
 
@@ -16,7 +16,7 @@ const prose = () => page.innerText(".note-prose");
 const file = (name) => fs.readFileSync(path.join(ws, name), "utf8");
 
 await page.click(".note-prose");
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 
 // 1) #태그: 조합하는 동안에도 칩이 만들어지고 글자가 깨지지 않는다
 await ime.type(" #");
@@ -53,7 +53,7 @@ ok("조합을 확정한 뒤 Enter로 콜아웃을 넣는다");
 
 // 4) 조합 중에 앱이 에디터를 건드려도(자동 저장, 색인 갱신, 장식 갱신) 조합이 끊기지 않는다
 await page.keyboard.press("ArrowDown");
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await page.keyboard.press("Enter");
 await ime.type("문장 ");
 const before = await ime.counts();

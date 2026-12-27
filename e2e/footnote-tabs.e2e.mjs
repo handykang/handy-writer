@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_END, MOD, OUT, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const files = {
@@ -33,7 +33,7 @@ const caretText = await page.evaluate(() => window.getSelection()?.anchorNode?.t
 assert(caretText.includes("이름 붙은 내용"), `각주 표시를 누르면 내용 줄로 간다 (${caretText})`);
 
 await page.locator(".note-prose p").first().click();
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await page.keyboard.type(" 덧붙임 /각주");
 await page.getByRole("option", { name: /각주/ }).first().waitFor();
 await page.keyboard.press("Enter");
@@ -92,7 +92,7 @@ await side.waitFor();
 assert((await side.locator(".note-prose").innerText()).includes("세 번째 글"), "Alt+클릭으로 오른쪽에 나란히 띄운다");
 assert((await page.locator(".note-prose").count()) === 2, "에디터가 둘 보인다");
 await side.locator(".note-prose p").first().click();
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await page.keyboard.type(" 옆에서 고침");
 await sleep(1200);
 assert(read("셋째.md").includes("세 번째 글. 옆에서 고침"), "옆 에디터에서 고친 내용도 저장된다");

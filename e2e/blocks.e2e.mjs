@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_END, MOD, OUT, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const env = await launchApp({ open: "블록", files: { "블록.md": "첫 문단입니다.\n\n둘째 문단입니다.\n\n셋째 문단입니다.\n" } });
@@ -82,7 +82,7 @@ assert(await waitFor(() => read().includes("### 둘째 문단입니다.")), "막
 assert((await toolbarButton.innerText()).trim() === "제목 3", "바뀐 종류가 막대에 보인다");
 
 // ── 빈 제목 블록은 몇 단계인지 알려 준다 ──
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await page.keyboard.press("Enter");
 await page.keyboard.press(`${MOD}+Alt+2`);
 await sleep(300);
@@ -95,7 +95,7 @@ assert((await page.locator(".note-prose h3[data-placeholder]").last().getAttribu
 // ── 서식 없이 붙여넣기 (Electron 기본 메뉴에는 없는 Ctrl/Cmd+Shift+V) ──
 await page.keyboard.type("붙일 자리");
 await page.keyboard.press(`${MOD}+Alt+0`);
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await app.evaluate(({ clipboard, ClipboardItem }) =>
   clipboard.write([new ClipboardItem({ "text/plain": "서식 없는 글", "text/html": "<strong>굵은 글</strong>" })]),
 );

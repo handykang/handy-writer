@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_END, OUT, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const ORIGINAL = [
@@ -29,7 +29,7 @@ const status = page.locator("footer [role='status']").first();
 const typeAtEnd = async (text) => {
   await page.locator(".note-prose p", { hasText: "고칠 문단" }).click();
   await sleep(150);
-  await page.keyboard.press("End");
+  await page.keyboard.press(LINE_END);
   await sleep(100);
   await page.keyboard.type(text);
 };
@@ -78,7 +78,7 @@ await app.evaluate(({ ipcMain }, root) => {
 }, ws);
 await page.locator(".note-prose p", { hasText: "바깥에서" }).click();
 await sleep(150);
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await page.keyboard.type(" 실패");
 await sleep(1500);
 assert((await status.innerText()).includes("저장 실패"), `저장에 실패하면 상태에 보인다 (${await status.innerText()})`);
@@ -106,7 +106,7 @@ assert(read().includes("바깥에서 고친 문단. 실패") && (await status.in
 // ── 4. 문장 다듬기 설정과 내 표기 사전 ──
 await page.locator(".note-prose p", { hasText: "바깥에서" }).click();
 await sleep(150);
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await page.keyboard.type(" 미리 예약한 컨텐츠.");
 await page.keyboard.press("ArrowUp");
 await sleep(500);

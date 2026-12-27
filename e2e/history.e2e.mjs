@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_END, MOD, OUT, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const v1 = "# 일기\n\n오늘은 비가 왔다.\n\n산책을 못 했다.\n";
@@ -25,7 +25,7 @@ for (const [content, message] of [[v2, "날씨 고치고 문단 추가"], [v3, "
 await sleep(800);
 // 커밋하지 않은 지금 내용
 await page.locator(".note-prose p").last().click();
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await page.keyboard.type(" 재밌었다.");
 await sleep(1000);
 
@@ -56,14 +56,14 @@ await page.screenshot({ path: path.join(OUT, "history-v2.png") });
 assert((await active.locator("ins").allInnerTexts()).some((t) => t.includes("눈이")) && (await active.locator("del").allInnerTexts()).some((t) => t.includes("비가")), "고친 낱말은 삭제(빨강)와 추가(초록)로 나뉜다");
 assert((await view.locator(".history-card").count()) >= 3, "양옆 버전 카드도 보인다 (캐러셀)");
 
-await page.keyboard.press("Home");
+await page.keyboard.press("Home"); // e2e-widget-key: 변경 기록 캐러셀 단축키
 await sleep(500);
 assert((await counter()) === "1 / 4" && (await active.locator("del").count()) === 0, "Home은 처음 버전으로, 처음 버전은 모두 추가");
-await page.keyboard.press("End");
+await page.keyboard.press("End"); // e2e-widget-key: 변경 기록 캐러셀 단축키
 await sleep(300);
 assert((await counter()) === "4 / 4", "End는 마지막으로");
 
-await page.keyboard.press("Home");
+await page.keyboard.press("Home"); // e2e-widget-key: 변경 기록 캐러셀 단축키
 await page.keyboard.press(" ");
 await sleep(1700);
 const played = await counter();
@@ -101,7 +101,7 @@ assert(/매 \/ 2매/.test(goalLabel), `아래 막대에 목표 대비 분량이 
 // ── 서식 있는 복사 ──
 await page.keyboard.press("Escape");
 await page.locator(".note-prose p").first().click();
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await page.keyboard.press("Enter");
 await page.keyboard.type("**굵게** ");
 await sleep(300);

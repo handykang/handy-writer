@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_END, OUT, sleep } from "./helpers.mjs";
 
 const { assert, ok } = createReporter();
 
@@ -54,7 +54,7 @@ assert(/```\nimport/.test(fs.readFileSync(file, "utf8")), "일반 텍스트를 �
 
 // 코드 안에서 고치면 그대로 저장된다
 await block.locator(".hljs-comment").first().click();
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await page.keyboard.type(" (md)");
 await sleep(1200);
 assert(fs.readFileSync(file, "utf8").includes("// 버튼 모양 (md)"), "코드블록 안에서 고친 내용이 저장된다");

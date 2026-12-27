@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_END, OUT, SELECT_LINE_START, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const env = await launchApp({ open: "초고", files: { "초고.md": "## 첫째\n\n나는 정말 글쓰기가 좋다.\n\n## 둘째\n\n사실 매일 쓴다.\n" } });
@@ -127,8 +127,8 @@ assert(partAfter.includes("## 첫째\n\n나는 글쓰기가 좋다.\n\n## 둘째
 // 글을 선택하면 뜨는 막대에서 수정하기·퇴고하기를 고르고, 한 줄 추가 요청과 함께 바로 그 부분만 고친다
 const selectPara = async () => {
   await page.locator(".note-prose p").first().click();
-  await page.keyboard.press("End");
-  await page.keyboard.press("Shift+Home");
+  await page.keyboard.press(LINE_END);
+  await page.keyboard.press(SELECT_LINE_START);
   await sleep(500);
 };
 await selectPara();

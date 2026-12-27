@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, DOC_END, launchApp, MOD, sleep } from "./helpers.mjs";
+import { createReporter, DOC_END, launchApp, LINE_END, MOD, sleep } from "./helpers.mjs";
 
 const SHOTS_DIR = "/tmp/handy-writer-lamp-shots";
 fs.mkdirSync(SHOTS_DIR, { recursive: true });
@@ -35,7 +35,7 @@ const { page, ime, logs } = env;
 const moveToDocEnd = async (p) => {
   await p.locator(".note-prose p").last().click();
   await p.keyboard.press(DOC_END);
-  await p.keyboard.press("End");
+  await p.keyboard.press(LINE_END);
 };
 
 // AudioContext 호출 및 IME composition 이벤트 계측(reload 이후에도 유지)

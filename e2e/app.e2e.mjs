@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 
-import { e2eLaunchEnv, MOD } from "./helpers.mjs";
+import { e2eLaunchEnv, LINE_END, LINE_START, MOD, SELECT_LINE_END, SELECT_LINE_START } from "./helpers.mjs";
 
 const electronPath = createRequire(import.meta.url)("electron");
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -68,7 +68,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // 편집 → 자동 저장, frontmatter 보존
   await page.click(".note-prose > p:last-of-type");
-  await page.keyboard.press("End");
+  await page.keyboard.press(LINE_END);
   await page.keyboard.type(" 추가한 문장");
   await sleep(1500);
   const saved = fs.readFileSync(path.join(ws, "시작하기.md"), "utf8");
@@ -97,7 +97,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // [[ 자동완성
   await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("End");
+  await page.keyboard.press(LINE_END);
   await page.keyboard.press("Enter");
   await page.keyboard.type("[[글쓰");
   await page.waitForSelector("[role='listbox'] [role='option']");
@@ -155,8 +155,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.waitForSelector(".block-handle", { state: "visible", timeout: 5000 });
   console.log("ok  : 문단에 마우스를 올리면 드래그 핸들이 보인다");
   await page.click(".note-prose > p >> nth=0");
-  await page.keyboard.press("End");
-  await page.keyboard.press("Shift+Home");
+  await page.keyboard.press(LINE_END);
+  await page.keyboard.press(SELECT_LINE_START);
   await page.waitForSelector("button[aria-label='굵게']", { timeout: 5000 });
   await page.click("button[aria-label='굵게']");
   await sleep(1500);
@@ -180,7 +180,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.click("nav[aria-label='글 목록'] >> text=나의 첫 글");
   await page.waitForFunction(() => document.querySelector(".note-prose")?.textContent?.includes("새 글 본문입니다"));
   await page.click(".note-prose > p:last-of-type");
-  await page.keyboard.press("End");
+  await page.keyboard.press(LINE_END);
   await page.keyboard.type(" #아이디어 ");
   await page.keyboard.type("[[아직 없는 글]]");
   await page.keyboard.press("Escape");
@@ -249,8 +249,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // 선택한 문단만 맞춤법 교정
   await page.click(".note-prose > p >> nth=0");
-  await page.keyboard.press("Home");
-  await page.keyboard.press("Shift+End");
+  await page.keyboard.press(LINE_START);
+  await page.keyboard.press(SELECT_LINE_END);
   await page.getByRole("button", { name: "맞춤법 교정", exact: true }).click();
   // 맞춤법 교정도 퇴고처럼 본문 자리 큰 화면에서 바뀐 곳을 보고 고른다
   const proofView = page.getByRole("dialog", { name: "맞춤법 교정 결과" });
@@ -291,7 +291,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // 이어쓰기 → 이어 붙이기: 지금 문단을 마무리하는 글만 요청하고, 그 문단 끝에 이어서 쓴다 (커서 뒤의 글은 함께 보낸다)
   await page.click(".note-prose > p >> nth=0");
-  await page.keyboard.press("Home");
+  await page.keyboard.press(LINE_START);
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
   await page.getByRole("button", { name: "이어쓰기", exact: true }).click();
   await page.waitForSelector("[aria-label='결과 글']:has-text('글쓰기 규칙')", { timeout: 10000 });
@@ -401,7 +401,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.click("nav[aria-label='글 목록'] >> text=오늘");
   await page.waitForFunction(() => document.querySelector(".note-prose")?.textContent?.includes("오늘의 일기"));
   await page.click(".note-prose > p >> nth=0");
-  await page.keyboard.press("End");
+  await page.keyboard.press(LINE_END);
   await page.keyboard.type(" 추가");
   await page.waitForSelector("nav[aria-label='글 목록'] [aria-label='git 변경됨']", { timeout: 8000 });
   console.log("ok  : 고친 글에 변경 표시가 생긴다");
@@ -645,7 +645,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert(fs.existsSync(path.join(ws, "attachments", "끌어온 그림.png")) && noteText().includes("![[끌어온 그림.png]]"), "끌어다 놓은 파일은 원래 이름으로 저장되고 놓은 자리에 들어간다");
 
   await page.click(".note-prose > p:last-of-type");
-  await page.keyboard.press("End");
+  await page.keyboard.press(LINE_END);
   await page.keyboard.press("Enter");
   await page.keyboard.type("/이미지");
   await page.waitForSelector("[role='listbox'] [role='option']:has-text('이미지·영상·파일')");

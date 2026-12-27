@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_END, OUT, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 
@@ -41,7 +41,7 @@ assert(await waitFor(() => exists("자료/첫글.md") && !exists("첫글.md")), 
 await sleep(500);
 assert((await page.locator(".note-prose").textContent())?.includes("본문"), "열려 있던 글은 옮긴 뒤에도 그대로 열려 있다");
 await page.locator(".note-prose p", { hasText: "본문" }).click();
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await page.keyboard.type(" 덧붙임");
 assert(await waitFor(() => fs.existsSync(path.join(ws, "자료/첫글.md")) && fs.readFileSync(path.join(ws, "자료/첫글.md"), "utf8").includes("본문 덧붙임")), "옮긴 뒤에 쓴 글은 새 자리에 저장된다");
 

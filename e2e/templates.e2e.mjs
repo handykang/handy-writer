@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_END, OUT, sleep } from "./helpers.mjs";
 
 const { assert, ok } = createReporter();
 
@@ -33,7 +33,7 @@ async function placeCursor(text) {
   await paragraph.click();
   await sleep(150);
   await paragraph.click();
-  await page.keyboard.press("End");
+  await page.keyboard.press(LINE_END);
 }
 
 // 1) AI 탭의 템플릿 목록

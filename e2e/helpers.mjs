@@ -18,6 +18,11 @@ export const MOD = IS_MAC ? "Meta" : "Control";
 /** 글 맨 앞·맨 끝으로 가는 키 (맥에는 Ctrl+Home·End가 없다) */
 export const DOC_START = IS_MAC ? "Meta+ArrowUp" : "Control+Home";
 export const DOC_END = IS_MAC ? "Meta+ArrowDown" : "Control+End";
+/** 줄 맨 앞·맨 끝으로 가고 고르는 키 (맥에서 Home·End는 스크롤, Shift+Home·End는 글 전체 선택이다) */
+export const LINE_START = IS_MAC ? "Meta+ArrowLeft" : "Home";
+export const LINE_END = IS_MAC ? "Meta+ArrowRight" : "End";
+export const SELECT_LINE_START = `Shift+${LINE_START}`;
+export const SELECT_LINE_END = `Shift+${LINE_END}`;
 /** CDP Input.dispatchKeyEvent의 modifiers 값 (Ctrl 2, Meta 4) */
 export const MOD_CDP = IS_MAC ? 4 : 2;
 /** 화면에 보이는 단축키 글자: 맥은 mac, 그 밖은 other */

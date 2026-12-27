@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { createReporter, launchApp, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_END, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const remote = fs.mkdtempSync(path.join(os.tmpdir(), "hw-remote-"));
@@ -39,7 +39,7 @@ assert((await sync.count()) === 0, "바꾼 것이 없으면 동기화 버튼이 
 // 글을 고치면(저장되면) 버튼이 나타난다.
 await page.locator(".note-prose p").first().click();
 await sleep(200);
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await sleep(200);
 await page.keyboard.type(" 새로 쓴 문장");
 assert(await waitFor(async () => (await sync.count()) === 1), "글을 고치면 동기화 버튼이 나타난다");
@@ -56,7 +56,7 @@ assert(await waitFor(async () => (await sync.count()) === 0), "끝나면 버튼�
 // 커밋만 하고 올리지 않은 것(↑)도 버튼을 보여 준다.
 git(ws, "commit", "-q", "--allow-empty", "-m", "올리지 않은 커밋");
 await page.locator(".note-prose p").first().click();
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await sleep(200);
 await page.keyboard.type("!");
 assert(await waitFor(async () => (await sync.count()) === 1 && /올릴 것 1/.test((await sync.getAttribute("title")) ?? "")), "올리지 않은 커밋이 있으면 버튼이 나타난다");

@@ -4,7 +4,7 @@
 // 먼저 `pnpm build`가 필요하다. 리눅스에서는 `xvfb-run -a pnpm test:e2e:read-aloud`
 import path from "node:path";
 
-import { createReporter, DOC_START, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, DOC_START, launchApp, LINE_END, OUT, SELECT_LINE_START, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const env = await launchApp({ open: "듣기", files: { "듣기.md": "## 소개\n\n첫 문장이다. 둘째 문장이다!\n\n```\n코드는 읽지 않는다.\n```\n\nThis line is English.\n\n마지막 문단이다.\n" } });
@@ -82,8 +82,8 @@ assert((await bar.count()) === 0 && !(await highlighted()), "끝까지 읽으면
 // 선택한 부분만 읽기, Esc로 그만 읽기
 const para = page.locator(".note-prose p").first();
 await para.click();
-await page.keyboard.press("End");
-await page.keyboard.press("Shift+Home");
+await page.keyboard.press(LINE_END);
+await page.keyboard.press(SELECT_LINE_START);
 const before = (await spoken()).length;
 await button.click();
 await bar.waitFor({ timeout: 3000 });
