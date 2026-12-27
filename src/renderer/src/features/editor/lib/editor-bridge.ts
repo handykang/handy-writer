@@ -1,10 +1,10 @@
 import { kindOfPath } from "@shared/attachments";
-import { isTitleHeading } from "@shared/title-heading";
 import type { Editor, JSONContent } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
-import type { ApplyResult, EditorBridge, EditorContext, EmbedItem, HeadingItem, TemplateBlockAttrs } from "@/entities/note/model/use-editor-bridge";
+import type { ApplyResult, EditorBridge, EditorContext, EmbedItem, TemplateBlockAttrs } from "@/entities/note/model/use-editor-bridge";
 
+import { findActivePosByCursor, findActivePosInView, focusEditorItem, listEditorHeadings } from "./outline-items";
 import { SPELL_ACTIVE, SPELL_SKIP } from "./spell-check";
 
 function serialize(editor: Editor, from: number, to: number) {
@@ -232,47 +232,20 @@ export function createEditorBridge(editor: Editor, getNoteName: () => string, fr
     },
 
     listHeadings() {
-      const headings: HeadingItem[] = [];
-      editor.state.doc.forEach((node, pos, index) => {
-        if (node.type.name !== "heading") return;
-        // 글 제목과 같은 맨 앞 제목은 화면에 없으니 목차에도 넣지 않는다.
-        if (index === 0 && isTitleHeading(node.textContent, getNoteName())) return;
-        const text = node.textContent.trim();
-        if (text) headings.push({ level: Number(node.attrs["level"]), text, pos });
-      });
-      return headings;
+      return listEditorHeadings(editor, getNoteName());
     },
 
     currentHeadingPos() {
-      const { doc, selection } = editor.state;
-      let current: number | null = null;
-      doc.forEach((node, pos) => {
-        if (node.type.name === "heading" && pos <= selection.from && node.textContent.trim()) current = pos;
-      });
-      return current;
+      return findActivePosByCursor(editor, listEditorHeadings(editor, getNoteName()));
     },
 
     headingInViewPos() {
-      const scroller = editor.view.dom.closest("[data-note-scroller]");
-      const top = scroller?.getBoundingClientRect().top ?? 0;
-      let current: number | null = null;
-      editor.state.doc.forEach((node, pos) => {
-        if (node.type.name !== "heading" || !node.textContent.trim()) return;
-        const dom = editor.view.nodeDOM(pos) as HTMLElement | null;
-        // 화면 위에서 조금 내려온 곳까지 올라온 제목을 지금 읽는 부분으로 본다.
-        if (dom && dom.getBoundingClientRect().top - top <= 120) current = pos;
-      });
-      return current;
+      const scroller = editor.view.dom.closest<HTMLElement>("[data-note-scroller]");
+      return findActivePosInView(editor, listEditorHeadings(editor, getNoteName()), scroller);
     },
 
     focusHeading(pos) {
-      const node = editor.state.doc.nodeAt(pos);
-      if (node?.type.name !== "heading") return false;
-      // focus()는 다음 프레임에 커서만 겨우 보이게 스크롤해서 아래 스크롤을 덮어쓰므로 끈다.
-      editor.chain().focus(undefined, { scrollIntoView: false }).setTextSelection(pos + node.nodeSize - 1).run();
-      // 제목이 화면 맨 위에 오게 한다.
-      (editor.view.nodeDOM(pos) as HTMLElement | null)?.scrollIntoView({ block: "start", behavior: "smooth" });
-      return true;
+      return focusEditorItem(editor, pos, { headingOnly: true });
     },
 
     findAndSelect(term) {

@@ -1,225 +1,682 @@
-import { useEffect, useRef, useState } from "react";
+import type { Editor } from "@tiptap/core";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+
+import { useOutlineStore } from "@/entities/note/model/use-outline-store";
 import { useT } from "@/shared/i18n/locale-store";
+import { cn } from "@/shared/lib/utils";
 
-const CARD_WIDTH = 320;
-const CARD_BODY_HEIGHT = 210;
-/** 미리보기에 담을 글의 높이(실제 크기 기준) */
-const SLICE_HEIGHT = 520;
+import {
+  filterMinimapItems,
+  findActivePosByCursor,
+  findActivePosInView,
+  focusEditorItem,
+  listMinimapItems,
+  RAIL_MAX_TICKS,
+  railTickCapacity,
+  railWheelHeight,
+  railWheelSteps,
+  railWheelY,
+  selectRailTicks,
+  tickWidthForItem,
+  type MinimapItem,
+} from "../lib/outline-items";
+import { railSearchCenterTop, ScrollPeekPreview } from "./scroll-peek-preview";
+import { ScrollPeekControls, ScrollPeekWheel } from "./scroll-peek-wheel";
 
-interface Peek {
-  y: number;
-  right: number;
-  start: number;
-  html: string;
-  heading: string;
-  percent: number;
-  zoom: number;
+/** 눈금 레일 너비(px): Orca w-6(24px) */
+const RAIL_WIDTH = 24;
+/** 스크롤러 우측 끝에서 눈금 레일까지 여백(px): Orca right-2.5(10px) — macOS 오버레이 스크롤바·RightPanel 핸들 비간섭 */
+const RAIL_RIGHT_INSET = 10;
+/** 눈금↔미리보기 이동 시 순간 이탈로 닫히지 않게 두는 짧은 유예(ms) */
+const CLOSE_DELAY_MS = 140;
+/** 눈금 바 위를 빠르게 스칠 때 오작동을 막되 반응성을 유지하는 호버 지연(ms) */
+const HOVER_OPEN_DELAY_MS = 80;
+
+interface PaneBox {
+  left: number;
+  top: number;
   width: number;
+  height: number;
+  scrollbarWidth: number;
+  findBarBottom: number;
 }
 
+interface PreviewTarget {
+  pos: number;
+  slot: number;
+  /** 열린 시점의 슬롯 스냅샷을 유지해 포인터 아래 눈금이 갑자기 바뀌지 않게 한다. */
+  ticks: readonly (number | undefined)[];
+  travel: number | null;
+}
+
+interface SearchState {
+  openerPos: number;
+  query: string;
+  selectedPos: number;
+}
+
+export interface ScrollPeekProps {
+  editor: Editor;
+  noteName: string;
+  columnRef: React.RefObject<HTMLDivElement | null>;
+  isMain?: boolean;
+  findOpen?: boolean;
+}
+
+const sameItems = (a: MinimapItem[], b: MinimapItem[]) =>
+  a.length === b.length &&
+  a.every(
+    (item, i) =>
+      item.pos === b[i]!.pos &&
+      item.kind === b[i]!.kind &&
+      item.level === b[i]!.level &&
+      item.title === b[i]!.title &&
+      item.preview === b[i]!.preview,
+  );
+
+const sameBox = (a: PaneBox | null, b: PaneBox | null) =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    Math.abs(a.left - b.left) < 0.5 &&
+    Math.abs(a.top - b.top) < 0.5 &&
+    Math.abs(a.width - b.width) < 0.5 &&
+    Math.abs(a.height - b.height) < 0.5 &&
+    Math.abs(a.scrollbarWidth - b.scrollbarWidth) < 0.5 &&
+    Math.abs(a.findBarBottom - b.findBarBottom) < 0.5);
+
 /**
- * 글 칸 오른쪽 스크롤바에 마우스를 올리면, 그 높이에 해당하는 부분을 작게 미리 보여 준다.
- * 그 자리의 블록들을 복사해 줄여서 그리고, 가장 가까운 앞 제목과 위치(%)를 함께 보여 준다.
+ * Orca NativeChatMessageRail 기반 우측 눈금 미니맵 + 호버 미리보기·검색 팝오버.
+ * 우측 중앙에 촘촘한 원통형 눈금 스택(11px 간격)을 표시하고, 호버 시 위/아래 개수·돋보기와
+ * 왼쪽 플로팅 미리보기 카드를 띄우며, 돋보기 클릭 시 검색 필터 모드로 전환한다.
  */
-export function ScrollPeek({ columnRef }: { columnRef: React.RefObject<HTMLDivElement | null> }) {
+export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpen = false }: ScrollPeekProps) {
   const t = useT();
-  const [peek, setPeek] = useState<Peek | null>(null);
-  /** 스크롤바 위에 까는 투명한 레일 (누르면 그 자리로 바로 가고, 끌면 따라간다) */
-  const [rail, setRail] = useState<HTMLDivElement | null>(null);
-  const [railBox, setRailBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
-  const frame = useRef<number | null>(null);
-  const last = useRef<{ start: number; html: string; heading: string } | null>(null);
+  const panelId = useId();
+
+  const [items, setItems] = useState<MinimapItem[]>(() => listMinimapItems(editor, noteName));
+  const [activePos, setActivePos] = useState<number | null>(null);
+  const [focusPos, setFocusPos] = useState<number | null>(null);
+  const [paneBox, setPaneBox] = useState<PaneBox | null>(null);
+  const [maxTicks, setMaxTicks] = useState(RAIL_MAX_TICKS);
+
+  const [target, setTarget] = useState<PreviewTarget | null>(null);
+  const [search, setSearch] = useState<SearchState | null>(null);
+
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const marksRef = useRef<HTMLDivElement | null>(null);
+
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const noteNameRef = useRef(noteName);
+  noteNameRef.current = noteName;
+
+  const pointerInRailRef = useRef(false);
+  const pointerInPreviewRef = useRef(false);
+  const hoverTimerRef = useRef<number | undefined>(undefined);
+  const pendingHoverPosRef = useRef<number | null>(null);
+  const closeTimerRef = useRef<number | undefined>(undefined);
+  const measureFrameRef = useRef<number | null>(null);
+  const activeFrameRef = useRef<number | null>(null);
+  const scrollFrameRef = useRef<number | null>(null);
+  const wheelRef = useRef({ position: 0, direction: 0, timer: 0 });
+
+  const cancelHover = useCallback(() => {
+    window.clearTimeout(hoverTimerRef.current);
+    pendingHoverPosRef.current = null;
+  }, []);
+
+  const cancelClose = useCallback(() => {
+    window.clearTimeout(closeTimerRef.current);
+  }, []);
+
+  const resetWheel = useCallback(() => {
+    window.clearTimeout(wheelRef.current.timer);
+    wheelRef.current.direction = 0;
+    marksRef.current?.style.removeProperty("--rail-fraction");
+  }, []);
+
+  const closePreview = useCallback(() => {
+    cancelHover();
+    cancelClose();
+    resetWheel();
+    pointerInPreviewRef.current = false;
+    setTarget(null);
+  }, [cancelClose, cancelHover, resetWheel]);
+
+  const endSearch = useCallback(() => {
+    cancelHover();
+    cancelClose();
+    resetWheel();
+    pointerInPreviewRef.current = false;
+    setSearch(null);
+    setTarget(null);
+  }, [cancelClose, cancelHover, resetWheel]);
+
+  const scheduleClose = useCallback(() => {
+    window.clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = window.setTimeout(() => {
+      if (pointerInRailRef.current || pointerInPreviewRef.current) return;
+      closePreview();
+    }, CLOSE_DELAY_MS);
+  }, [closePreview]);
+
+  const measureLayout = useCallback(() => {
+    if (editor.isDestroyed) return;
+    const scroller = columnRef.current?.closest<HTMLElement>("[data-note-scroller]");
+    if (!scroller) return;
+    const rect = scroller.getBoundingClientRect();
+    if (rect.width < 160 || rect.height < 120) {
+      setPaneBox((prev) => (prev === null ? prev : null));
+      return;
+    }
+    const scrollbarWidth = Math.max(0, scroller.offsetWidth - scroller.clientWidth);
+    const findBar = scroller.parentElement?.querySelector<HTMLElement>('[role="search"]');
+    const findBarBottom = findBar ? findBar.getBoundingClientRect().bottom : rect.top;
+
+    const nextBox: PaneBox = {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      scrollbarWidth,
+      findBarBottom,
+    };
+    setPaneBox((prev) => (sameBox(prev, nextBox) ? prev : nextBox));
+    setMaxTicks(railTickCapacity(rect.height));
+  }, [columnRef, editor]);
+
+  const scheduleMeasure = useCallback(() => {
+    if (measureFrameRef.current !== null) window.cancelAnimationFrame(measureFrameRef.current);
+    measureFrameRef.current = window.requestAnimationFrame(() => {
+      measureFrameRef.current = null;
+      measureLayout();
+    });
+  }, [measureLayout]);
+
+  const refreshItems = useCallback(() => {
+    if (editor.isDestroyed) return;
+    const next = listMinimapItems(editor, noteNameRef.current);
+    itemsRef.current = next;
+    setItems((prev) => (sameItems(prev, next) ? prev : next));
+    scheduleMeasure();
+    if (activeFrameRef.current !== null) window.cancelAnimationFrame(activeFrameRef.current);
+    activeFrameRef.current = window.requestAnimationFrame(() => {
+      activeFrameRef.current = null;
+      if (editor.isDestroyed) return;
+      if (editor.isFocused) {
+        setActivePos(findActivePosByCursor(editor, itemsRef.current));
+        return;
+      }
+      const scroller = columnRef.current?.closest<HTMLElement>("[data-note-scroller]") ?? null;
+      setActivePos(findActivePosInView(editor, itemsRef.current, scroller));
+    });
+  }, [columnRef, editor, scheduleMeasure]);
+
+  useEffect(() => {
+    refreshItems();
+  }, [noteName, refreshItems]);
+
+  // FindBar 열림/바꾸기 확장 시 높이를 실시간 추적한다.
+  useEffect(() => {
+    scheduleMeasure();
+    if (!findOpen) return;
+    const scroller = columnRef.current?.closest<HTMLElement>("[data-note-scroller]");
+    const findBar = scroller?.parentElement?.querySelector<HTMLElement>('[role="search"]');
+    if (!findBar) return;
+    const observer = new ResizeObserver(scheduleMeasure);
+    observer.observe(findBar);
+    return () => observer.disconnect();
+  }, [columnRef, findOpen, scheduleMeasure]);
 
   useEffect(() => {
     const scroller = columnRef.current?.closest<HTMLElement>("[data-note-scroller]");
     if (!scroller) return;
-    const hide = () => {
-      last.current = null;
-      setPeek(null);
-    };
-    /** 레일에 마우스가 있거나 끄는 중인지. 휠로 스크롤하면 미리보기가 따라간다. */
-    const active = { current: false };
-    const dragging = { current: false };
-    const ratioAt = (clientY: number) => {
-      const rect = scroller.getBoundingClientRect();
-      return Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
-    };
-    const update = (clientY: number) => {
-      if (scroller.scrollHeight <= scroller.clientHeight + 1) return hide();
-      active.current = true;
-      render(ratioAt(clientY), clientY);
-    };
-    /** 누른 높이로 바로 간다: 미리보기에 보이던 부분이 화면 맨 위에 온다. */
-    const jump = (clientY: number) => {
-      const ratio = ratioAt(clientY);
-      scroller.scrollTop = ratio * (scroller.scrollHeight - scroller.clientHeight);
-      active.current = true;
-      render(ratio, clientY);
-    };
-    /** 스크롤이 움직이면(스크롤바를 끌거나 그 위에서 휠) 지금 위치로 다시 그리고, 카드는 스크롤바 손잡이 옆에 붙인다. */
+
     const onScroll = () => {
-      if (!active.current) return;
-      const rect = scroller.getBoundingClientRect();
-      const max = scroller.scrollHeight - scroller.clientHeight;
-      if (max <= 0) return hide();
-      const ratio = scroller.scrollTop / max;
-      const thumb = Math.max(24, (scroller.clientHeight * rect.height) / scroller.scrollHeight);
-      render(ratio, rect.top + ratio * (rect.height - thumb) + thumb / 2);
-    };
-    /** ratio: 0(맨 위)~1(맨 아래) 스크롤 위치, anchorY: 카드를 붙일 화면 높이 */
-    const render = (ratio: number, anchorY: number) => {
-      const rect = scroller.getBoundingClientRect();
-      const prose = columnRef.current?.querySelector<HTMLElement>(".note-prose");
-      if (!prose) return hide();
-      // 스크롤바의 그 자리로 옮겼을 때 화면 위쪽에 오는 글의 위치
-      const target = ratio * (scroller.scrollHeight - scroller.clientHeight);
-      const docY = (el: Element) => el.getBoundingClientRect().top - rect.top + scroller.scrollTop;
-      const blocks = Array.from(prose.children) as HTMLElement[];
-      if (blocks.length === 0) return hide();
-      let start = blocks.findIndex((block) => docY(block) + block.offsetHeight > target);
-      if (start === -1) start = blocks.length - 1;
-
-      if (last.current?.start !== start) {
-        const sliceTop = docY(blocks[start]!);
-        const parts: string[] = [];
-        for (let i = start; i < blocks.length && docY(blocks[i]!) < sliceTop + SLICE_HEIGHT; i++) {
-          const clone = blocks[i]!.cloneNode(true) as HTMLElement;
-          clone.removeAttribute("contenteditable");
-          clone.querySelectorAll("[contenteditable]").forEach((el) => el.removeAttribute("contenteditable"));
-          parts.push(clone.outerHTML);
-        }
-        let heading = "";
-        for (let i = start; i >= 0; i--) {
-          if (/^H[1-3]$/.test(blocks[i]!.tagName)) {
-            heading = blocks[i]!.textContent?.trim() ?? "";
-            break;
-          }
-        }
-        last.current = { start, html: parts.join(""), heading };
-      }
-      const width = prose.clientWidth || 600;
-      setPeek({
-        y: Math.min(window.innerHeight - CARD_BODY_HEIGHT - 60, Math.max(8, anchorY - (CARD_BODY_HEIGHT + 30) / 2)),
-        right: window.innerWidth - rect.right + Math.max(12, scroller.offsetWidth - scroller.clientWidth) + 8,
-        start,
-        html: last.current.html,
-        heading: last.current.heading,
-        percent: Math.round(ratio * 100),
-        zoom: (CARD_WIDTH - 24) / width,
-        width,
+      if (scrollFrameRef.current !== null) return;
+      scrollFrameRef.current = window.requestAnimationFrame(() => {
+        scrollFrameRef.current = null;
+        if (editor.isDestroyed) return;
+        setActivePos(findActivePosInView(editor, itemsRef.current, scroller));
       });
     };
-    const later = (fn: () => void) => {
-      if (frame.current !== null) cancelAnimationFrame(frame.current);
-      frame.current = requestAnimationFrame(() => {
-        frame.current = null;
-        fn();
-      });
-    };
-    const onScrollFrame = () => {
-      if (!dragging.current) later(onScroll);
-    };
-    scroller.addEventListener("scroll", onScrollFrame, { passive: true });
 
-    const cleanups: (() => void)[] = [];
-    if (rail) {
-      const onDown = (event: PointerEvent) => {
-        if (event.button !== 0) return;
-        event.preventDefault();
-        rail.setPointerCapture(event.pointerId);
-        dragging.current = true;
-        jump(event.clientY);
-      };
-      const onMove = (event: PointerEvent) => {
-        const y = event.clientY;
-        later(() => (dragging.current ? jump(y) : update(y)));
-      };
-      const onUp = (event: PointerEvent) => {
-        dragging.current = false;
-        if (rail.hasPointerCapture(event.pointerId)) rail.releasePointerCapture(event.pointerId);
-        const r = rail.getBoundingClientRect();
-        if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) {
-          active.current = false;
-          hide();
-        }
-      };
-      const onLeave = () => {
-        if (dragging.current) return;
-        active.current = false;
-        hide();
-      };
-      // 레일 위에서 굴린 휠은 글을 스크롤한다 (미리보기는 스크롤을 따라간다).
-      const onWheel = (event: WheelEvent) => {
-        event.preventDefault();
-        scroller.scrollBy({ top: event.deltaY });
-      };
-      rail.addEventListener("pointerdown", onDown);
-      rail.addEventListener("pointermove", onMove);
-      rail.addEventListener("pointerup", onUp);
-      rail.addEventListener("pointercancel", onUp);
-      rail.addEventListener("pointerleave", onLeave);
-      rail.addEventListener("wheel", onWheel, { passive: false });
-      cleanups.push(() => {
-        rail.removeEventListener("pointerdown", onDown);
-        rail.removeEventListener("pointermove", onMove);
-        rail.removeEventListener("pointerup", onUp);
-        rail.removeEventListener("pointercancel", onUp);
-        rail.removeEventListener("pointerleave", onLeave);
-        rail.removeEventListener("wheel", onWheel);
-      });
-    }
-
-    // 레일을 스크롤바 자리에 맞춘다 (창·칸 크기가 바뀌면 다시).
-    const place = () => {
-      const rect = scroller.getBoundingClientRect();
-      if (scroller.scrollHeight <= scroller.clientHeight + 1) return setRailBox(null);
-      const width = Math.max(12, scroller.offsetWidth - scroller.clientWidth);
-      setRailBox((prev) => (prev && prev.left === rect.right - width && prev.top === rect.top && prev.width === width && prev.height === rect.height ? prev : { left: rect.right - width, top: rect.top, width, height: rect.height }));
+    const onTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (transaction.docChanged) refreshItems();
     };
-    place();
-    const observer = new ResizeObserver(place);
+    const onSelectionUpdate = () => {
+      if (editor.isFocused) setActivePos(findActivePosByCursor(editor, itemsRef.current));
+    };
+
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    editor.on("transaction", onTransaction);
+    editor.on("create", refreshItems);
+    editor.on("selectionUpdate", onSelectionUpdate);
+
+    const observer = new ResizeObserver(scheduleMeasure);
     observer.observe(scroller);
     if (columnRef.current) observer.observe(columnRef.current);
-    window.addEventListener("resize", place);
+    window.addEventListener("resize", scheduleMeasure);
+    scheduleMeasure();
+
     return () => {
-      scroller.removeEventListener("scroll", onScrollFrame);
-      cleanups.forEach((fn) => fn());
+      scroller.removeEventListener("scroll", onScroll);
+      editor.off("transaction", onTransaction);
+      editor.off("create", refreshItems);
+      editor.off("selectionUpdate", onSelectionUpdate);
       observer.disconnect();
-      window.removeEventListener("resize", place);
-      if (frame.current !== null) cancelAnimationFrame(frame.current);
+      window.removeEventListener("resize", scheduleMeasure);
+      if (measureFrameRef.current !== null) window.cancelAnimationFrame(measureFrameRef.current);
+      if (activeFrameRef.current !== null) window.cancelAnimationFrame(activeFrameRef.current);
+      if (scrollFrameRef.current !== null) window.cancelAnimationFrame(scrollFrameRef.current);
+      window.clearTimeout(hoverTimerRef.current);
+      window.clearTimeout(closeTimerRef.current);
+      window.clearTimeout(wheelRef.current.timer);
     };
-  }, [columnRef, rail]);
+  }, [columnRef, editor, refreshItems, scheduleMeasure]);
+
+  const positions = useMemo(() => new Map(items.map((item, idx) => [item.pos, idx])), [items]);
+  const topLevel = useMemo(() => Math.min(...items.map((item) => item.level), 6), [items]);
+  const effectiveActivePos = useMemo(() => {
+    if (items.length === 0) return null;
+    return positions.has(activePos ?? -1) ? activePos : items[0]!.pos;
+  }, [activePos, items, positions]);
+
+  const openerPos = search?.openerPos ?? null;
+  const trimmedQuery = search?.query.trim() ?? "";
+  const matches = useMemo(
+    () => (trimmedQuery ? filterMinimapItems(items, trimmedQuery) : null),
+    [items, trimmedQuery],
+  );
+  const results = useMemo(() => matches?.map(({ item }) => item) ?? items, [items, matches]);
+
+  const resultIndex = useMemo(() => {
+    if (!search || results.length === 0) return -1;
+    const from = positions.get(search.selectedPos) ?? 0;
+    if (!matches) return from;
+    const next = results.findIndex((item) => (positions.get(item.pos) ?? 0) >= from);
+    return next === -1 ? results.length - 1 : next;
+  }, [matches, positions, results, search]);
+  const resultPos = resultIndex >= 0 ? results[resultIndex]?.pos ?? null : null;
+
+  const overview = useMemo(
+    () =>
+      selectRailTicks(
+        results,
+        openerPos !== null ? [resultPos, openerPos] : [effectiveActivePos, focusPos],
+        maxTicks,
+      ),
+    [effectiveActivePos, focusPos, maxTicks, openerPos, resultPos, results],
+  );
+
+  const targetIndex = target ? positions.get(target.pos) : undefined;
+  const slots: readonly (MinimapItem | undefined)[] =
+    target && target.ticks.length <= maxTicks
+      ? target.ticks.map((pos) => (pos === undefined ? undefined : items[positions.get(pos) ?? -1]))
+      : overview;
+
+  const open = !search && target !== null && targetIndex !== undefined && target.slot < slots.length;
+  const ticks: readonly (MinimapItem | undefined)[] = !open
+    ? overview
+    : target.travel === null
+      ? slots
+      : slots.map((_, slot) => items[targetIndex + slot - target.slot]);
+
+  const expanded = open || search !== null;
+  const litPos = open ? target.pos : (resultPos ?? openerPos ?? effectiveActivePos);
+  const previewIndex = search ? resultIndex : (targetIndex ?? -1);
+  const searchAnchorPos = target?.pos ?? effectiveActivePos ?? items.at(-1)?.pos ?? null;
+
+  // 검색을 연 항목이 문서 편집으로 사라지면 검색을 닫는다.
+  useEffect(() => {
+    if (openerPos !== null && !positions.has(openerPos)) {
+      endSearch();
+    }
+  }, [endSearch, openerPos, positions]);
+
+  // 검색 모드에서 바깥을 클릭하면 닫는다.
+  useEffect(() => {
+    if (!search) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const node = event.target as Node | null;
+      if (!node) return;
+      if (previewRef.current?.contains(node) || railRef.current?.contains(node)) return;
+      endSearch();
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    return () => window.removeEventListener("pointerdown", onPointerDown, true);
+  }, [endSearch, search]);
+
+  const showTarget = useCallback(
+    (item: MinimapItem, slot: number, travel: number | null) => {
+      cancelHover();
+      cancelClose();
+      if (search) return;
+      setTarget({ pos: item.pos, slot, ticks: ticks.map((tick) => tick?.pos), travel });
+    },
+    [cancelClose, cancelHover, search, ticks],
+  );
+
+  const move = useCallback(
+    (next: number) => {
+      const clamped = Math.min(results.length - 1, Math.max(0, next));
+      const item = results[clamped];
+      if (!item) return;
+      if (search) {
+        setSearch((current) => (current ? { ...current, selectedPos: item.pos } : null));
+      } else if (open && target && targetIndex !== undefined) {
+        showTarget(item, target.slot, (target.travel ?? 0) + clamped - targetIndex);
+      }
+    },
+    [open, results, search, showTarget, target, targetIndex],
+  );
+
+  const stepTo = useCallback(
+    (next: number) => {
+      resetWheel();
+      move(next);
+    },
+    [move, resetWheel],
+  );
+
+  const pick = useCallback(
+    (item: MinimapItem) => {
+      if (editor.isDestroyed) return;
+      const ok = focusEditorItem(editor, item.pos);
+      if (ok) {
+        setActivePos(item.pos);
+        if (isMain && item.kind === "heading") {
+          useOutlineStore.getState().setActivePos(item.pos);
+        }
+      }
+      if (search) endSearch();
+      else closePreview();
+    },
+    [closePreview, editor, endSearch, isMain, search],
+  );
+
+  const startSearch = useCallback(
+    (pos: number) => {
+      cancelHover();
+      cancelClose();
+      resetWheel();
+      setSearch({ openerPos: pos, query: "", selectedPos: pos });
+    },
+    [cancelClose, cancelHover, resetWheel],
+  );
+
+  // 눈금이나 열린 미리보기 위에서의 휠 스크롤을 네이티브 non-passive 리스너로 받아 항목을 부드럽게 넘긴다.
+  const browseStateRef = useRef({
+    expanded,
+    open,
+    previewIndex,
+    count: results.length,
+    pageSize: ticks.length,
+    move,
+  });
+  browseStateRef.current = {
+    expanded,
+    open,
+    previewIndex,
+    count: results.length,
+    pageSize: ticks.length,
+    move,
+  };
+
+  useEffect(() => {
+    if (!expanded) return;
+    const targets = [railRef.current, previewRef.current].filter(Boolean) as HTMLElement[];
+    const onWheel = (event: WheelEvent) => {
+      const state = browseStateRef.current;
+      if (event.ctrlKey || !event.deltaY || state.previewIndex < 0 || state.count <= 1) return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancelHover();
+      const input = wheelRef.current;
+      window.clearTimeout(input.timer);
+      const steps = railWheelSteps(event, Math.max(1, state.pageSize));
+      const direction = Math.sign(steps);
+      const start = input.direction !== direction;
+      const distance = start && Math.abs(steps) < 1 ? direction : steps;
+      const previous = start ? state.previewIndex : input.position;
+      input.direction = direction;
+      input.position = Math.max(0, Math.min(state.count - 1, previous + distance));
+      const next = Math.round(input.position);
+      if (state.open) {
+        marksRef.current?.style.setProperty("--rail-fraction", String(input.position - next));
+      }
+      input.timer = window.setTimeout(resetWheel, 140);
+      if (next !== Math.round(previous)) {
+        state.move(next);
+      }
+    };
+    for (const el of targets) el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      for (const el of targets) el.removeEventListener("wheel", onWheel);
+    };
+  }, [cancelHover, expanded, resetWheel, search]);
+
+  if (!paneBox || items.length === 0) return null;
+
+  const railRight = paneBox.scrollbarWidth + RAIL_RIGHT_INSET;
+  const previewRightOffset = railRight + RAIL_WIDTH;
+  const minTop = Math.max(8, paneBox.findBarBottom - paneBox.top + 8);
+  const tabPos =
+    openerPos ??
+    [focusPos, effectiveActivePos].find((pos) => pos !== null && ticks.some((item) => item?.pos === pos)) ??
+    (open ? target.pos : ticks.find(Boolean)?.pos ?? null);
+
+  const previewOffset =
+    target && !search && slots.length > 0
+      ? railWheelY(target.slot + 0.5, slots.length) - railWheelHeight(slots.length) / 2
+      : 0;
 
   return createPortal(
-    <>
-      {railBox && (
-        <div
-          ref={setRail}
-          aria-hidden
-          data-testid="scroll-rail"
-          title={t("누르면 그 위치로 가요 · 끌어서 이동")}
-          style={railBox}
-          className="fixed z-20 cursor-pointer"
+    <div
+      ref={overlayRef}
+      style={{
+        left: paneBox.left,
+        top: paneBox.top,
+        width: paneBox.width,
+        height: paneBox.height,
+      }}
+      className="pointer-events-none fixed z-20"
+    >
+      {/* Orca 스타일 우측 중앙 컴팩트 눈금 스택 */}
+      <div
+        ref={railRef}
+        role="toolbar"
+        aria-label={t("문서 미니맵")}
+        aria-orientation="vertical"
+        data-testid="scroll-rail"
+        data-minimap-mode={items[0]?.kind}
+        style={{
+          right: railRight,
+          top: search ? railSearchCenterTop(paneBox.height, items.length, results.length, minTop) : "50%",
+        }}
+        onPointerEnter={() => {
+          pointerInRailRef.current = true;
+          cancelClose();
+        }}
+        onPointerLeave={() => {
+          pointerInRailRef.current = false;
+          cancelHover();
+          if (!search) scheduleClose();
+        }}
+        onPointerDown={cancelHover}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null) && !search) {
+            setFocusPos(null);
+            closePreview();
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.defaultPrevented || tabPos === null) return;
+          if (event.key === "Escape") {
+            cancelHover();
+            if (open) {
+              event.preventDefault();
+              event.stopPropagation();
+              closePreview();
+            }
+            return;
+          }
+          if (event.altKey && event.key === "ArrowDown" && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+            event.preventDefault();
+            startSearch(tabPos);
+            return;
+          }
+          if (open && targetIndex !== undefined && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+            event.preventDefault();
+            event.stopPropagation();
+            stepTo(targetIndex + (event.key === "ArrowDown" ? 1 : -1));
+          }
+        }}
+        className={cn(
+          "pointer-events-auto absolute z-30 flex w-6 -translate-y-1/2 flex-col select-none",
+          search && "motion-safe:transition-[top] motion-safe:duration-200 motion-safe:ease-out",
+        )}
+      >
+        {previewIndex >= 0 && (
+          <ScrollPeekControls
+            open={expanded}
+            index={previewIndex}
+            total={results.length}
+            onSearch={!search && target && searchAnchorPos !== null ? () => startSearch(searchAnchorPos) : undefined}
+          />
+        )}
+
+        {ticks.map((item, slot) => {
+          const height = railWheelY(slot + 1, ticks.length) - railWheelY(slot, ticks.length);
+          if (!item) return <div key={`gap-${slot}`} style={{ height }} />;
+
+          const isLit = item.pos === litPos;
+          const isActive = item.pos === effectiveActivePos;
+          const isTabStop = item.pos === tabPos;
+          const tickWidth = tickWidthForItem(
+            item,
+            topLevel,
+            isLit ? (expanded ? "selected" : "active") : expanded ? "expanded" : "idle",
+          );
+
+          return (
+            <button
+              key={item.pos}
+              type="button"
+              tabIndex={isTabStop ? 0 : -1}
+              data-testid="minimap-tick"
+              data-level={item.level}
+              data-active={isActive ? "true" : undefined}
+              data-hovered={expanded && isLit ? "true" : undefined}
+              aria-label={item.title}
+              aria-current={isActive ? "true" : undefined}
+              onPointerEnter={(event) => {
+                if (search || event.pointerType === "touch") return;
+                cancelClose();
+                if (open) {
+                  resetWheel();
+                  showTarget(item, slot, target?.travel ?? null);
+                  return;
+                }
+                if (pendingHoverPosRef.current === item.pos) return;
+                cancelHover();
+                pendingHoverPosRef.current = item.pos;
+                hoverTimerRef.current = window.setTimeout(() => {
+                  pendingHoverPosRef.current = null;
+                  showTarget(item, slot, null);
+                }, HOVER_OPEN_DELAY_MS);
+              }}
+              onPointerMove={(event) => {
+                if (search || event.pointerType === "touch") return;
+                if (open && target?.pos !== item.pos) {
+                  resetWheel();
+                  showTarget(item, slot, target?.travel ?? null);
+                }
+              }}
+              onMouseDown={(event) => event.preventDefault()}
+              onFocus={(event) => {
+                setFocusPos(item.pos);
+                if (event.currentTarget.matches(":focus-visible") && !search) {
+                  showTarget(item, slot, null);
+                }
+              }}
+              onClick={() => pick(item)}
+              style={{ height }}
+              className="flex w-full shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <span
+                aria-hidden
+                style={{
+                  width: tickWidth,
+                  height: isLit ? (expanded ? 2.5 : 2.5) : 2,
+                }}
+                className={cn(
+                  "rounded-full bg-foreground transition-[width,opacity] duration-150 ease-out motion-reduce:transition-none",
+                  !isLit ? "opacity-0" : expanded ? "opacity-100" : "opacity-80",
+                  open && target?.travel !== null && "transition-none",
+                )}
+              />
+            </button>
+          );
+        })}
+
+        <ScrollPeekWheel
+          marksRef={marksRef}
+          expanded={expanded}
+          selectedPos={litPos}
+          topLevel={topLevel}
+          ticks={ticks}
+          travel={target?.travel ?? 0}
+        />
+      </div>
+
+      {/* Orca 스타일 왼쪽 플로팅 미리보기 / 검색 카드 */}
+      {expanded && (
+        <ScrollPeekPreview
+          previewRef={previewRef}
+          items={results}
+          results={matches}
+          topLevel={topLevel}
+          index={previewIndex}
+          offset={previewOffset}
+          open={expanded}
+          paneHeight={paneBox.height}
+          paneWidth={paneBox.width}
+          rightOffset={previewRightOffset}
+          minTop={minTop}
+          onPick={pick}
+          onPointerEnter={() => {
+            pointerInPreviewRef.current = true;
+            cancelClose();
+          }}
+          onPointerLeave={() => {
+            pointerInPreviewRef.current = false;
+            if (!search) scheduleClose();
+          }}
+          search={
+            search && {
+              panelId,
+              query: search.query,
+              positions,
+              onQuery: (query) => {
+                resetWheel();
+                setSearch((current) => (current ? { ...current, query, selectedPos: current.openerPos } : null));
+              },
+              onMove: stepTo,
+              onClose: () => {
+                endSearch();
+                editor.commands.focus();
+              },
+              onFocusLeave: endSearch,
+            }
+          }
         />
       )}
-      {peek && (
-    <div
-      role="tooltip"
-      aria-label={t("이 위치 미리보기")}
-      style={{ top: peek.y, right: peek.right, width: CARD_WIDTH }}
-      className="pointer-events-none fixed z-50 overflow-hidden rounded-lg border bg-card text-card-foreground shadow-xl"
-    >
-      <div className="flex items-center gap-2 border-b px-3 py-1.5 text-[11px] text-muted-foreground">
-        <span className="min-w-0 flex-1 truncate font-medium text-foreground">{peek.heading || t("글 처음")}</span>
-        <span className="shrink-0 tabular-nums">{peek.percent}%</span>
-      </div>
-      <div className="overflow-hidden px-3 pt-2 [mask-image:linear-gradient(to_bottom,black_85%,transparent)]" style={{ height: CARD_BODY_HEIGHT }}>
-        <div className="note-prose" style={{ width: peek.width, zoom: peek.zoom }} dangerouslySetInnerHTML={{ __html: peek.html }} />
-      </div>
-    </div>
-      )}
-    </>,
+    </div>,
     document.body,
   );
 }
