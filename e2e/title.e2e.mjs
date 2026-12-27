@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { createReporter, launchApp, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_END, LINE_START, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const env = await launchApp({
@@ -46,7 +46,7 @@ await page.mouse.move(640, 700);
 
 // ── 제목에서 Enter: 본문 첫 자리로 ──
 await page.getByLabel("글 제목").click();
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await page.keyboard.press("Enter");
 await sleep(200);
 await page.keyboard.type("앞에 ");
@@ -54,10 +54,10 @@ await sleep(1200);
 assert(read("옛 제목.md").includes("# 옛 제목\n\n앞에 첫 문단입니다."), `제목에서 Enter하면 숨긴 줄이 아니라 본문 첫 문단에 쓴다\n${read("옛 제목.md")}`);
 
 // ── Backspace는 숨긴 줄과 합치지 않는다 ──
-await page.keyboard.press("Home");
+await page.keyboard.press(LINE_START);
 for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
 for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowLeft");
-await page.keyboard.press("Home");
+await page.keyboard.press(LINE_START);
 await page.keyboard.press("Backspace");
 await sleep(1200);
 assert(read("옛 제목.md").includes("# 옛 제목\n\n앞에 첫 문단입니다."), "본문 맨 앞에서 Backspace해도 숨긴 제목과 합쳐지지 않는다");

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { strFromU8, unzipSync } from "fflate";
 
-import { createReporter, launchApp, MOD, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_END, MOD, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const png = fs.readFileSync(path.join(import.meta.dirname, "fixtures", "square.png"));
@@ -70,7 +70,7 @@ assert(read("메모.md").includes("tags: [a]") && read("메모.md").includes("�
 const today = page.getByRole("button", { name: "오늘 쓴 양" });
 assert((await today.textContent())?.includes("+0자"), `속성만 고치면 쓴 양은 그대로다 (${await today.textContent()})`);
 await page.locator(".ProseMirror p", { hasText: "메모 본문" }).click();
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await sleep(150);
 await page.keyboard.type(" hello");
 assert(await waitFor(async () => (await today.textContent())?.includes("+6자")), `저장하면 오늘 쓴 양이 늘어난다 (${await today.textContent()})`);

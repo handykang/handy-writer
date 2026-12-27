@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_END, OUT, SELECT_LINE_START, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -58,8 +58,8 @@ await page.locator(".note-prose img.embed-media").first().click();
 await sleep(400);
 assert((await page.getByRole("button", { name: "퇴고하기" }).count()) === 0, "그림을 고르면 수정·퇴고가 뜨지 않는다");
 await page.locator(".note-prose p").first().click();
-await page.keyboard.press("End");
-await page.keyboard.press("Shift+Home");
+await page.keyboard.press(LINE_END);
+await page.keyboard.press(SELECT_LINE_START);
 await sleep(400);
 assert((await page.getByRole("button", { name: "퇴고하기" }).isVisible()), "글자를 고르면 수정·퇴고가 뜬다");
 

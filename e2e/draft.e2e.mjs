@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_END, MOD, OUT, sleep } from "./helpers.mjs";
 
 const { assert, ok } = createReporter();
 
@@ -64,7 +64,7 @@ assert(await outline.getByRole("button", { name: "둘째 장" }).isVisible(), "�
 await outline.getByRole("button", { name: "둘째 장" }).click();
 await sleep(500);
 
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await page.keyboard.type(" 고침");
 await sleep(300);
 assert((await outline.getByRole("button", { name: "둘째 장 고침" }).count()) === 1, "제목을 고치면 목차도 바로 바뀐다");

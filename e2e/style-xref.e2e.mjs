@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_END, OUT, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const longSentence = `${"아주 길게 이어지는 문장을 일부러 만들어 봅니다 ".repeat(4)}끝났다.`;
@@ -110,13 +110,13 @@ const refBox = await refLocator.boundingBox();
 await refLocator.click({ position: { x: refBox.width - 4, y: refBox.height / 2 } });
 // 누른 직후 곧바로 키를 보내면 에디터가 새 커서 자리를 읽기 전이라 잠깐 기다린다.
 await sleep(150);
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await page.keyboard.press("Enter");
 await page.keyboard.type("/그림 번호");
 await page.getByRole("option", { name: /그림 번호/ }).waitFor();
 await page.keyboard.press("Enter");
 await page.keyboard.type("새 그림");
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await sleep(150);
 await page.keyboard.press("Enter");
 await page.keyboard.type("앞의 [[#");

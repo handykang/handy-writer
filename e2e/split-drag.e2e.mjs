@@ -3,7 +3,7 @@
 // 먼저 `pnpm build`가 필요하다. 리눅스에서는 `xvfb-run -a pnpm test:e2e:split-drag`
 import path from "node:path";
 
-import { createReporter, launchApp, MOD, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_START, MOD, OUT, SELECT_LINE_END, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
 const long = "요즘IT-Next.js-모바일-웹을-일주일-만에-앱으로-바꾼-방법-하편-정리본";
@@ -99,8 +99,8 @@ await tree.getByText("첫째", { exact: true }).click();
 await sleep(400);
 const prose = page.locator(".note-prose").first();
 await prose.locator("p").first().click();
-await page.keyboard.press("Home");
-await page.keyboard.press("Shift+End");
+await page.keyboard.press(LINE_START);
+await page.keyboard.press(SELECT_LINE_END);
 await sleep(300);
 const bold = page.getByRole("button", { name: "굵게" });
 await bold.hover();
@@ -109,8 +109,8 @@ const hint = page.getByRole("tooltip").filter({ hasText: "굵게" });
 assert((await hint.isVisible()) && /B/.test(await hint.innerText()), `서식 버튼에 올리면 단축키가 보인다 (${(await hint.innerText()).replace(/\s+/g, " ")})`);
 await page.screenshot({ path: path.join(OUT, "bubble-hint.png") });
 await prose.locator("p").first().click();
-await page.keyboard.press("Home");
-await page.keyboard.press("Shift+End");
+await page.keyboard.press(LINE_START);
+await page.keyboard.press(SELECT_LINE_END);
 await sleep(200);
 await page.keyboard.press("Tab");
 await sleep(200);
@@ -124,8 +124,8 @@ await page.keyboard.press("Enter");
 await sleep(300);
 assert((await prose.locator("h1").count()) === 1, "Enter로 고른 종류로 바뀐다");
 assert(await page.evaluate(() => !!document.activeElement?.closest(".ProseMirror")), "고르고 나면 에디터로 포커스가 돌아온다");
-await page.keyboard.press("Home");
-await page.keyboard.press("Shift+End");
+await page.keyboard.press(LINE_START);
+await page.keyboard.press(SELECT_LINE_END);
 await page.keyboard.press("Tab");
 await sleep(200);
 await page.keyboard.press("Escape");

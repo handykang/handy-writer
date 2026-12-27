@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReporter, launchApp, OUT, sleep } from "./helpers.mjs";
+import { createReporter, launchApp, LINE_END, OUT, sleep } from "./helpers.mjs";
 
 const { assert, ok } = createReporter();
 
@@ -98,7 +98,7 @@ await page.keyboard.press("Enter");
 await sleep(500);
 assert(exists("자료/README.md") && !exists("원고/README.md"), "고른 폴더로 글이 옮겨진다");
 await page.click(".note-prose h1");
-await page.keyboard.press("End");
+await page.keyboard.press(LINE_END);
 await page.keyboard.type(" 끝에 덧붙임");
 await sleep(1200);
 assert(fs.readFileSync(path.join(ws, "자료", "README.md"), "utf8").includes("끝에 덧붙임"), "옮긴 뒤에도 열린 글을 고치면 새 위치에 저장된다");
