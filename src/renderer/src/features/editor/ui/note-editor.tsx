@@ -666,7 +666,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
       {lampMode && <TypewriterLampForeground />}
       <BubbleToolbar editor={editor} ai={isMain} />
       <ImageRowBar editor={editor} />
-      {!lampMode && <ScrollPeek columnRef={columnRef} />}
+      {!lampMode && <ScrollPeek editor={editor} noteName={name} columnRef={columnRef} isMain={isMain} findOpen={findOpen} />}
       {imageMenu && (
         <ContextMenu
           x={imageMenu.x}
