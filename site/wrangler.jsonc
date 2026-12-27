@@ -3,6 +3,8 @@
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "handy-writer-site",
   "compatibility_date": "2026-11-01",
+  // 화면 지도(public/featuremap)는 저장소에 넣지 않고 배포할 때 만든다.
+  "build": { "command": "node ../featuremap/map.mjs build" },
   "assets": { "directory": "./public" },
   "routes": [{ "pattern": "handywriter.handykang.com", "custom_domain": true }],
   "workers_dev": false

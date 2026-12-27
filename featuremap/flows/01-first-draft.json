@@ -1,0 +1,223 @@
+{
+  "id": "first-draft",
+  "title": "글 한 편 쓰기",
+  "subtitle": "폴더를 열고, 쓰고, 다듬고, 파일로 내보내기까지",
+  "cards": [
+    {
+      "id": "welcome",
+      "title": "시작 안내",
+      "subtitle": "처음 한 번 보는 네 장짜리 안내",
+      "keywords": [
+        "시작",
+        "안내",
+        "처음"
+      ],
+      "position": {
+        "col": 0,
+        "row": 0
+      },
+      "conditions": {
+        "who": [
+          "writer"
+        ],
+        "when": "작업 폴더를 고르고 처음 들어왔을 때",
+        "where": "앱을 처음 열면 바로 보여요",
+        "what": "쓰기, 찾기, 다듬기, 저장 방법을 네 장으로 훑어봐요.",
+        "why": "자주 쓰는 기능을 먼저 알고 시작할 수 있어요.",
+        "how": "다음을 누르거나 → 키로 넘기고, 닫으면 다시 뜨지 않아요.",
+        "ifBlocked": "나중에 설정이나 명령 찾기에서 다시 볼 수 있어요."
+      },
+      "views": {
+        "mac": {
+          "image": "shots/welcome.webp",
+          "checkedAt": "2026-12-27"
+        }
+      }
+    },
+    {
+      "id": "write",
+      "title": "글쓰기 화면",
+      "subtitle": "왼쪽은 폴더, 가운데는 글, 오른쪽은 연결",
+      "keywords": [
+        "에디터",
+        "마크다운",
+        "탭"
+      ],
+      "position": {
+        "col": 1,
+        "row": 0
+      },
+      "conditions": {
+        "who": [
+          "writer"
+        ],
+        "when": "글 목록에서 글을 골랐을 때",
+        "where": "왼쪽 글 목록",
+        "what": "글을 쓰고, 탭으로 여러 글을 오가고, 태그와 연결된 글을 봐요.",
+        "why": "폴더 안의 마크다운 파일을 그대로 열어서 따로 옮길 것이 없어요.",
+        "how": "쓰는 대로 저장돼요. 제목, 목록, 이미지, 각주가 보이는 그대로 나와요.",
+        "ifBlocked": "다른 프로그램이 같은 글을 고쳤으면 덮어쓰지 않고 어느 쪽을 남길지 물어봐요."
+      },
+      "views": {
+        "mac": {
+          "image": "shots/write.webp",
+          "checkedAt": "2026-12-27"
+        }
+      }
+    },
+    {
+      "id": "blocks",
+      "title": "블록 넣기",
+      "subtitle": "/ 를 누르면 나오는 메뉴",
+      "keywords": [
+        "슬래시",
+        "표",
+        "코드",
+        "각주"
+      ],
+      "position": {
+        "col": 2,
+        "row": 1
+      },
+      "conditions": {
+        "who": [
+          "writer"
+        ],
+        "when": "빈 줄에서 / 를 눌렀을 때",
+        "where": "글을 쓰는 자리",
+        "what": "제목, 목록, 할 일, 표, 코드, 콜아웃, 각주를 골라 넣어요.",
+        "why": "마크다운 기호를 외우지 않아도 돼요.",
+        "how": "이름을 이어 치면 목록이 줄어들고, Enter 로 넣어요.",
+        "ifBlocked": "찾는 블록이 없으면 Esc 로 닫고 이어서 쓰면 돼요."
+      },
+      "views": {
+        "mac": {
+          "image": "shots/blocks.webp",
+          "checkedAt": "2026-12-27"
+        }
+      }
+    },
+    {
+      "id": "spell",
+      "title": "맞춤법과 문장 다듬기",
+      "subtitle": "고칠 곳을 앞뒤 문장과 함께",
+      "keywords": [
+        "맞춤법",
+        "퇴고",
+        "겹말",
+        "번역투"
+      ],
+      "position": {
+        "col": 2,
+        "row": 0
+      },
+      "conditions": {
+        "who": [
+          "writer"
+        ],
+        "when": "오른쪽 맞춤법 탭을 눌렀을 때",
+        "where": "오른쪽 맞춤법 탭",
+        "what": "틀린 맞춤법, 겹말, 번역투, 너무 긴 문장, 섞어 쓴 표기를 하나씩 고치거나 건너뛰어요.",
+        "why": "글을 다른 곳에 복사해 검사하지 않아도 돼요.",
+        "how": "본문에는 밑줄로 보이고, 밑줄에 마우스를 올려도 고칠 수 있어요.",
+        "ifBlocked": "인터넷이 없어도 앱에 든 규칙으로 찾아요."
+      },
+      "views": {
+        "mac": {
+          "image": "shots/spell.webp",
+          "checkedAt": "2026-12-27"
+        }
+      }
+    },
+    {
+      "id": "history",
+      "title": "변경 기록",
+      "subtitle": "글의 지난 버전을 넘겨 보기",
+      "keywords": [
+        "git",
+        "버전",
+        "되돌리기"
+      ],
+      "position": {
+        "col": 3,
+        "row": 0
+      },
+      "conditions": {
+        "who": [
+          "writer"
+        ],
+        "when": "git 으로 관리하는 폴더에서 아래 막대의 기록이나 ⌘⇧H 를 눌렀을 때",
+        "where": "아래 막대의 기록, 또는 ⌘⇧H",
+        "what": "지운 말은 빨강, 쓴 말은 초록으로 보면서 지난 버전을 넘겨 봐요.",
+        "why": "예전 문장이 더 나았을 때 그 버전으로 되돌릴 수 있어요.",
+        "how": "← → 로 넘기거나 재생을 눌러 바뀐 과정을 차례로 봐요.",
+        "ifBlocked": "기록이 없으면 Git 화면에서 폴더를 git 으로 관리하기 시작하면 돼요."
+      },
+      "views": {
+        "mac": {
+          "image": "shots/history.webp",
+          "checkedAt": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "export",
+      "title": "내보내기",
+      "subtitle": "PDF, Word, HTML, 마크다운",
+      "keywords": [
+        "PDF",
+        "Word",
+        "docx",
+        "HTML"
+      ],
+      "position": {
+        "col": 4,
+        "row": 0
+      },
+      "conditions": {
+        "who": [
+          "writer"
+        ],
+        "when": "아래 막대의 내보내기를 누르고 PDF 나 Word 를 골랐을 때",
+        "where": "아래 막대의 내보내기",
+        "what": "종이 크기, 글자 크기, 여백, 쪽 번호를 고르고 저장해요.",
+        "why": "받는 사람이 Handy Writer 를 쓰지 않아도 읽을 수 있어요.",
+        "how": "PDF 와 Word 는 쪽마다 어떻게 나오는지 미리 보고 저장해요.",
+        "ifBlocked": "파일이 필요 없으면 서식 있는 복사로 바로 붙여 넣을 수 있어요."
+      },
+      "views": {
+        "mac": {
+          "image": "shots/export.webp",
+          "checkedAt": "2026-12-27"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "welcome",
+      "to": "write",
+      "label": "안내를 닫으면"
+    },
+    {
+      "from": "write",
+      "to": "blocks",
+      "label": "빈 줄에서 / 를 누르면"
+    },
+    {
+      "from": "write",
+      "to": "spell",
+      "label": "맞춤법 탭을 누르면"
+    },
+    {
+      "from": "spell",
+      "to": "history",
+      "label": "기록을 누르면"
+    },
+    {
+      "from": "history",
+      "to": "export",
+      "label": "닫고 내보내기를 누르면"
+    }
+  ]
+}

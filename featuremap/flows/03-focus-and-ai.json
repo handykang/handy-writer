@@ -1,0 +1,182 @@
+{
+  "id": "focus-and-ai",
+  "title": "집중하기와 AI",
+  "subtitle": "글만 남기고 쓰다가, 필요할 때만 AI 부르기",
+  "cards": [
+    {
+      "id": "focus",
+      "title": "집중 모드",
+      "subtitle": "지금 쓰는 문단만 진하게",
+      "keywords": [
+        "몰입",
+        "타자기 스크롤"
+      ],
+      "position": {
+        "col": 0,
+        "row": 0
+      },
+      "conditions": {
+        "who": [
+          "writer"
+        ],
+        "when": "위쪽 막대의 집중 모드 버튼이나 ⌘⇧D 를 눌렀을 때",
+        "where": "위쪽 막대의 버튼, 또는 ⌘⇧D",
+        "what": "사이드바와 패널을 숨기고 쓰는 문단만 진하게 봐요.",
+        "why": "다른 글과 버튼에 눈이 가지 않아요.",
+        "how": "쓰는 줄이 늘 화면 가운데에 머물러요. Esc 로 나가요.",
+        "ifBlocked": "나머지 문단이 너무 흐리면 진하기를 바꿀 수 있어요."
+      },
+      "views": {
+        "mac": {
+          "image": "shots/focus.webp",
+          "checkedAt": "2026-12-27"
+        }
+      }
+    },
+    {
+      "id": "lamp",
+      "title": "타자기 조명 모드",
+      "subtitle": "조명이 쓰는 줄을 따라가요",
+      "keywords": [
+        "타자기",
+        "소리"
+      ],
+      "position": {
+        "col": 1,
+        "row": 0
+      },
+      "conditions": {
+        "who": [
+          "writer"
+        ],
+        "when": "위쪽 막대의 타자기 조명 버튼이나 ⌘⇧L 을 눌렀을 때",
+        "where": "위쪽 막대의 램프 버튼, 또는 ⌘⇧L",
+        "what": "조명이 지금 쓰는 줄을 비추고, 그 줄은 늘 같은 높이에 있어요.",
+        "why": "쓰는 줄이 늘 같은 높이에 있어서 눈이 덜 움직여요.",
+        "how": "타자기 글꼴과 타자 소리를 켜고 끌 수 있어요. Esc 로 나가요.",
+        "ifBlocked": "소리가 필요 없으면 오른쪽 위에서 꺼요."
+      },
+      "views": {
+        "mac": {
+          "image": "shots/lamp.webp",
+          "checkedAt": "2026-12-28"
+        }
+      }
+    },
+    {
+      "id": "ai",
+      "title": "AI 탭",
+      "subtitle": "쓴 글을 교정하고 다듬기",
+      "keywords": [
+        "퇴고",
+        "Claude",
+        "Ollama"
+      ],
+      "position": {
+        "col": 0,
+        "row": 1
+      },
+      "conditions": {
+        "who": [
+          "writer"
+        ],
+        "when": "오른쪽 AI 탭을 눌렀을 때",
+        "where": "오른쪽 AI 탭",
+        "what": "교정, 다듬기, 퇴고를 부탁하고 바뀐 곳을 보고 골라서 적용해요. 퇴고는 고친 이유도 나와요.",
+        "why": "글 전체가 한꺼번에 바뀌지 않아요.",
+        "how": "Claude Code, Anthropic API 키, Ollama 같은 로컬 모델 가운데 골라요.",
+        "ifBlocked": "AI 를 연결하지 않아도 나머지 기능은 모두 쓸 수 있어요."
+      },
+      "views": {
+        "mac": {
+          "image": "shots/ai.webp",
+          "checkedAt": "2026-12-27"
+        }
+      }
+    },
+    {
+      "id": "draft",
+      "title": "AI 초안",
+      "subtitle": "목차부터 함께 짜기",
+      "keywords": [
+        "초안",
+        "목차",
+        "유튜브"
+      ],
+      "position": {
+        "col": 1,
+        "row": 1
+      },
+      "conditions": {
+        "who": [
+          "writer"
+        ],
+        "when": "⌘⇧P 로 명령을 열고 AI로 초안을 골랐을 때",
+        "where": "⌘⇧P 로 명령을 열고 AI로 초안",
+        "what": "주제와 자료를 넣고 목차를 먼저 고친 다음 초안을 받아요.",
+        "why": "빈 화면에서 시작하지 않아도 돼요.",
+        "how": "유튜브 자막이나 프로젝트 폴더를 자료로 넣을 수 있어요.",
+        "ifBlocked": "내가 누를 때만 움직이고, 결과는 새 글로 만들어져요."
+      },
+      "views": {
+        "mac": {
+          "image": "shots/draft.webp",
+          "checkedAt": "2026-12-27"
+        }
+      }
+    },
+    {
+      "id": "extract",
+      "title": "링크에서 글 가져오기",
+      "subtitle": "웹 글을 마크다운 새 글로",
+      "keywords": [
+        "블로그",
+        "기사",
+        "스크랩"
+      ],
+      "position": {
+        "col": 2,
+        "row": 1
+      },
+      "conditions": {
+        "who": [
+          "writer"
+        ],
+        "when": "글 목록 위 가져오기 버튼을 눌렀을 때",
+        "where": "글 목록 위 가져오기 버튼",
+        "what": "주소를 넣으면 본문만 뽑아서 새 글로 만들어요.",
+        "why": "광고와 메뉴 없이 글만 내 폴더에 남아요.",
+        "how": "원래 주소는 글 맨 아래에 남고, 유튜브는 설명과 자막을 가져와요.",
+        "ifBlocked": "로그인해야 보이는 글은 가져오지 못할 수 있어요."
+      },
+      "views": {
+        "mac": {
+          "image": "shots/extract.webp",
+          "checkedAt": "2026-12-27"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "focus",
+      "to": "lamp",
+      "label": "조명 버튼을 누르면"
+    },
+    {
+      "from": "focus",
+      "to": "ai",
+      "label": "다 쓰고 AI 탭을 열면"
+    },
+    {
+      "from": "ai",
+      "to": "draft",
+      "label": "처음부터 부탁하면"
+    },
+    {
+      "from": "draft",
+      "to": "extract",
+      "label": "자료가 더 필요하면"
+    }
+  ]
+}
