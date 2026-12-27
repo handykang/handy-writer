@@ -14,417 +14,334 @@
 <meta property="og:url" content="https://handywriter.handykang.com/" />
 <meta property="og:image" content="https://handywriter.handykang.com/images/og.png" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="theme-color" content="#5b67f0" />
+<meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#0f1015" media="(prefers-color-scheme: dark)" />
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<link rel="preload" as="image" type="image/webp" href="images/write.webp" imagesrcset="images/write-960.webp 960w, images/write.webp 1920w" imagesizes="(max-width: 640px) 360px, (max-width: 1200px) 86vw, 1024px" />
 <style>
   :root {
-    --bg: #fbfbfd;
-    --bg-soft: #f2f3f8;
-    --card: #ffffff;
-    --text: #17181c;
-    --muted: #5d6070;
-    --line: #e4e6ee;
-    --accent: #5b67f0;
-    --accent-strong: #4450e0;
-    --accent-soft: #eceefe;
-    --yellow: #ffd166;
-    --shadow: 0 1px 2px rgba(20, 22, 40, .06), 0 12px 40px -12px rgba(40, 46, 120, .22);
+    --bg: #fbfbfd; --panel: #f1f2f7; --panel-hover: #e9ebf4; --card: #fff; --text: #17181c; --muted: #646777;
+    --line: #e2e4ec; --accent: #5b67f0; --accent-strong: #4450e0; --on-accent: #fff; --stage: #dfe2fb;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0f1015;
-      --bg-soft: #161821;
-      --card: #1b1d27;
-      --text: #eceef4;
-      --muted: #9da1b3;
-      --line: #2a2d3b;
-      --accent: #8089ff;
-      --accent-strong: #9aa2ff;
-      --accent-soft: #23264a;
-      --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 16px 48px -16px rgba(0, 0, 0, .7);
+      --bg: #0f1015; --panel: #191b24; --panel-hover: #20232f; --card: #1b1d27; --text: #eceef4; --muted: #9da1b3;
+      --line: #2a2d3b; --accent: #8089ff; --accent-strong: #a3aaff; --on-accent: #0f1015; --stage: #24284a;
       color-scheme: dark;
     }
   }
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; scroll-padding-top: 76px; -webkit-text-size-adjust: 100%; }
   body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
+    margin: 0; background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.6;
     font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
-    font-size: 17px;
-    line-height: 1.7;
-    word-break: keep-all;
-    -webkit-font-smoothing: antialiased;
+    word-break: keep-all; overflow-wrap: break-word; -webkit-font-smoothing: antialiased;
   }
   a { color: inherit; }
-  img { max-width: 100%; display: block; }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  img { display: block; max-width: 100%; height: auto; }
+  h1, h2, h3, p, ol, dl, dd { margin: 0; padding: 0; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+  .skip { position: absolute; left: 16px; top: -60px; z-index: 20; padding: 10px 16px; border-radius: 8px; background: var(--text); color: var(--bg); }
+  .skip:focus { top: 10px; }
 
-  /* 상단 */
-  header.top {
-    position: sticky; top: 0; z-index: 10;
-    background: color-mix(in srgb, var(--bg) 82%, transparent);
-    backdrop-filter: saturate(1.6) blur(14px);
-    -webkit-backdrop-filter: saturate(1.6) blur(14px);
-    border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-  }
-  .top .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; letter-spacing: -.01em; }
+  .top { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .top .wrap { display: flex; align-items: center; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -.01em; text-decoration: none; }
   .brand img { width: 28px; height: 28px; }
-  .top nav { display: flex; gap: 22px; margin-left: auto; font-size: 15px; }
-  .top nav a { text-decoration: none; color: var(--muted); }
+  .top nav { display: flex; margin-left: 28px; font-size: 15px; }
+  .top nav a { padding: 10px 12px; color: var(--muted); text-decoration: none; }
   .top nav a:hover { color: var(--text); }
+  .top .btn { margin-left: auto; min-height: 36px; padding: 0 16px; font-size: 14px; }
 
-  /* 버튼 */
   .btn {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 13px 22px; border-radius: 12px;
-    font-weight: 650; font-size: 16px; text-decoration: none;
-    border: 1px solid transparent; transition: transform .15s ease, background .15s ease;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 22px;
+    border: 1px solid transparent; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+    transition: background-color .15s, border-color .15s;
   }
-  .btn:hover { transform: translateY(-1px); }
-  .btn svg { width: 18px; height: 18px; flex: none; }
-  .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 8px 24px -10px var(--accent); }
-  .btn-primary:hover { background: var(--accent-strong); }
-  .btn-ghost { border-color: var(--line); background: var(--card); }
+  .btn svg { width: 17px; height: 17px; flex: none; }
+  .btn-primary { background: var(--accent-strong); color: var(--on-accent); }
+  .btn-primary:hover { background: var(--accent); }
+  .btn-line { border-color: var(--line); background: var(--card); }
+  .btn-line:hover { border-color: var(--muted); }
+  .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
 
-  /* 히어로 */
-  .hero { padding: 88px 0 40px; text-align: center; }
-  .hero .icon { width: 88px; height: 88px; margin: 0 auto 28px; filter: drop-shadow(0 12px 24px rgba(91, 103, 240, .35)); }
-  .eyebrow {
-    display: inline-block; padding: 5px 12px; margin-bottom: 22px;
-    border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong);
-    font-size: 14px; font-weight: 600;
-  }
-  h1 {
-    margin: 0 auto; max-width: 820px;
-    font-size: clamp(36px, 6vw, 60px); line-height: 1.18; letter-spacing: -.035em; font-weight: 800;
-  }
-  h1 .mark { background: linear-gradient(transparent 62%, color-mix(in srgb, var(--yellow) 70%, transparent) 62%); }
-  .lead { max-width: 640px; margin: 22px auto 0; color: var(--muted); font-size: clamp(17px, 2.2vw, 20px); }
-  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 34px; }
-  .cta-note { margin-top: 14px; color: var(--muted); font-size: 14px; }
-  .shot-hero { margin: 56px auto 0; max-width: 1040px; }
+  .hero { padding: 84px 0 0; }
+  h1 { font-size: clamp(33px, 5vw, 60px); line-height: 1.18; letter-spacing: -.04em; font-weight: 700; }
+  h1 span, h2 span { display: block; color: var(--muted); }
+  .hero p { max-width: 560px; margin-top: 22px; color: var(--muted); font-size: 18px; }
+  .hero .buttons { margin-top: 28px; }
+  .hero .note { margin-top: 14px; font-size: 14px; }
+  .stage { margin-top: 52px; padding: clamp(14px, 5vw, 64px); padding-bottom: 0; border-radius: 12px; background: var(--stage); overflow: hidden; }
+  .window { border-radius: 12px 12px 0 0; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px rgba(23, 24, 60, .1), 0 18px 50px -12px rgba(40, 46, 120, .35); }
+  .window i { display: flex; gap: 7px; align-items: center; height: 28px; padding: 0 12px; background: #f4f5f9; }
+  .window i::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; box-shadow: 17px 0 #febc2e, 34px 0 #28c840; }
+  .window img { width: 100%; }
 
-  .frame {
-    border-radius: 14px; overflow: hidden; background: var(--card);
-    border: 1px solid var(--line); box-shadow: var(--shadow);
-  }
-  .frame .bar { height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--bg-soft); }
-  .frame .bar i { width: 11px; height: 11px; border-radius: 50%; background: var(--line); }
-  .frame .bar i:nth-child(1) { background: #ff5f57; } .frame .bar i:nth-child(2) { background: #febc2e; } .frame .bar i:nth-child(3) { background: #28c840; }
-  .frame img { width: 100%; height: auto; }
+  section { padding-top: 128px; }
+  h2 { font-size: clamp(24px, 2.6vw, 32px); line-height: 1.35; letter-spacing: -.03em; font-weight: 650; }
+  .grid { display: grid; gap: 14px; margin-top: 32px; }
+  .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .card { display: flex; flex-direction: column; border-radius: 10px; background: var(--panel); overflow: hidden; text-decoration: none; transition: background-color .15s; }
+  .card:hover { background: var(--panel-hover); }
+  .card h3 { padding: 22px 22px 0; font-size: 17px; font-weight: 650; letter-spacing: -.015em; }
+  .card h3::after { content: "→"; margin-left: 6px; color: var(--accent-strong); font-weight: 500; }
+  .card p { padding: 6px 22px 22px; color: var(--muted); font-size: 15px; }
+  .screen { display: block; margin: auto 0 0 22px; border-radius: 10px 0 0 0; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px rgba(23, 24, 60, .1), 0 10px 30px -10px rgba(40, 46, 120, .28); }
+  .screen img { width: 100%; object-fit: cover; object-position: 0 0; }
+  .grid-3 .screen img { aspect-ratio: 1 / 1.08; }
+  .grid-2 .screen img { aspect-ratio: 1.42; }
+  .grid-ai { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  .grid-ai .screen img { aspect-ratio: 1 / 1.08; }
+  .grid-ai .card:last-child img { aspect-ratio: 1.92; }
 
-  /* 핵심 */
-  section { padding: 96px 0; }
-  .section-head { text-align: center; max-width: 680px; margin: 0 auto 56px; }
-  h2 { margin: 0; font-size: clamp(28px, 4vw, 40px); line-height: 1.25; letter-spacing: -.03em; font-weight: 800; }
-  .section-head p { color: var(--muted); margin: 14px 0 0; }
+  .path { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 34px; margin: 32px 0 0; padding: 40px 32px; border-radius: 12px; list-style: none; background: radial-gradient(var(--line) 1px, transparent 1px) 0 0 / 18px 18px, var(--panel); }
+  .path li { position: relative; }
+  .path li + li::before { content: ""; position: absolute; left: -33px; top: 50%; width: 26px; border-top: 1.5px solid var(--accent); }
+  .path li + li::after { content: ""; position: absolute; left: -13px; top: calc(50% - 3px); width: 7px; height: 7px; border: solid var(--accent); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+  .path a { display: block; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; font-weight: 600; text-decoration: none; transition: border-color .15s; }
+  .path a:hover { border-color: var(--accent); }
+  .path img { width: 100%; margin-top: 8px; border-radius: 5px; }
+  .under { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; margin-top: 20px; }
+  .link { padding: 8px 0; color: var(--accent-strong); font-weight: 600; text-decoration: none; }
+  .link:hover { text-decoration: underline; text-underline-offset: 4px; }
 
-  .pillars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-  .pillar { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
-  .pillar .ico { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-strong); margin-bottom: 16px; }
-  .pillar .ico svg { width: 22px; height: 22px; }
-  .pillar h3 { margin: 0 0 6px; font-size: 18px; letter-spacing: -.01em; }
-  .pillar p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
+  .more { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 40px; margin-top: 24px; }
+  .more div { padding: 18px 0; border-top: 1px solid var(--line); }
+  .more dt { font-weight: 650; }
+  .more dd { margin-top: 2px; color: var(--muted); font-size: 15px; }
+  code, kbd { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .88em; }
+  dd code, dd kbd, li code { padding: 1px 6px; border-radius: 5px; background: var(--panel); color: var(--text); }
 
-  /* 실제 사용 화면 */
-  .real { padding-top: 0; }
-  .real-shot { margin: 0 auto; max-width: 1040px; }
-  .real-shot figcaption { margin-top: 14px; text-align: center; color: var(--muted); font-size: 14px; }
+  .install { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 32px; }
+  .install > div { padding: 26px; border-radius: 10px; background: var(--panel); }
+  .install h3 { font-size: 17px; font-weight: 650; }
+  .install p, .install ol { margin-top: 10px; color: var(--muted); font-size: 15px; }
+  .install ol { padding-left: 20px; }
+  .install li + li { margin-top: 6px; }
+  .install li code { background: var(--card); }
+  .command { display: flex; align-items: center; gap: 8px; margin-top: 16px; padding: 6px 6px 6px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  .command code { flex: 1; min-width: 0; font-size: 13.5px; overflow-wrap: anywhere; word-break: normal; }
+  .command .btn { min-height: 36px; padding: 0 14px; border-radius: 7px; background: var(--panel); font-size: 14px; flex: none; }
+  .command .btn:hover { background: var(--panel-hover); }
 
-  /* 기능 줄 */
-  .features { background: var(--bg-soft); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  .feature { display: grid; grid-template-columns: 5fr 7fr; gap: 56px; align-items: center; }
-  .feature + .feature { margin-top: 96px; }
-  .feature.flip { grid-template-columns: 7fr 5fr; }
-  .feature.flip .copy { order: 2; }
-  .feature .kicker { color: var(--accent-strong); font-weight: 700; font-size: 14px; letter-spacing: .02em; }
-  .feature h3 { margin: 8px 0 14px; font-size: clamp(24px, 3vw, 30px); line-height: 1.3; letter-spacing: -.025em; }
-  .feature p { margin: 0 0 14px; color: var(--muted); }
-  .feature ul { margin: 0; padding: 0; list-style: none; }
-  .feature li { position: relative; padding-left: 22px; margin: 6px 0; font-size: 16px; }
-  .feature li::before { content: ""; position: absolute; left: 4px; top: .72em; width: 7px; height: 7px; border-radius: 2px; background: var(--accent); }
-  code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .88em; padding: 1px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-strong); }
+  .last { padding: 128px 0; }
+  .last .buttons { margin-top: 24px; }
+  footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; padding-top: 22px; padding-bottom: 34px; }
+  footer nav { display: flex; gap: 20px; }
+  footer a { padding: 6px 0; text-decoration: none; }
+  footer a:hover { color: var(--text); }
 
-  /* 더 많은 기능 */
-  .grid-more { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  .more { border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; background: var(--card); }
-  .more h4 { margin: 0 0 4px; font-size: 16px; }
-  .more p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
-
-  /* 설치 */
-  .install { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-  .install > *, .feature > *, .pillars > *, .grid-more > * { min-width: 0; }
-  .step { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px; }
-  .step h3 { margin: 0 0 10px; font-size: 19px; }
-  .step p { margin: 0 0 12px; color: var(--muted); font-size: 15.5px; }
-  .step ol { margin: 0; padding-left: 20px; color: var(--muted); font-size: 15.5px; }
-  .step li { margin: 6px 0; }
-  pre {
-    margin: 12px 0 0; padding: 14px 16px; border-radius: 10px; overflow-x: auto;
-    background: #15161d; color: #e7e9f3; font-size: 13.5px; line-height: 1.6;
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  }
-
-  /* 마무리 */
-  .final { text-align: center; padding: 104px 0; }
-  .final .card {
-    max-width: 860px; margin: 0 auto; padding: 56px 32px; border-radius: 24px;
-    background: linear-gradient(135deg, #6a75ff 0%, #4450e0 100%); color: #fff;
-    box-shadow: 0 24px 60px -24px rgba(68, 80, 224, .6);
-  }
-  .final h2 { color: #fff; }
-  .final p { color: rgba(255, 255, 255, .85); margin: 14px auto 28px; max-width: 520px; }
-  .final .btn-primary { background: #fff; color: #3a45d4; box-shadow: none; }
-  .final .btn-ghost { background: transparent; border-color: rgba(255, 255, 255, .45); color: #fff; }
-
-  footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--muted); font-size: 14px; }
-  footer .wrap { display: flex; gap: 16px; justify-content: space-between; flex-wrap: wrap; }
-  footer a { color: var(--muted); }
-
-  @media (max-width: 960px) {
-    .pillars { grid-template-columns: repeat(2, 1fr); }
-    .grid-more { grid-template-columns: repeat(2, 1fr); }
-    .feature, .feature.flip { grid-template-columns: 1fr; gap: 28px; }
-    .feature.flip .copy { order: 0; }
+  @media (max-width: 900px) {
+    .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-3 .card:last-child { grid-column: 1 / -1; }
+    .grid-3 .card:last-child img { aspect-ratio: 1.5; }
+    .more { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .path { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 210px; padding: 28px 22px; overflow-x: auto; }
   }
   @media (max-width: 640px) {
-    body { font-size: 16px; }
-    .wrap { padding: 0 16px; }
-    .top nav a:not(.gh) { display: none; }
-    .hero { padding: 56px 0 24px; }
-    section { padding: 72px 0; }
-    .pillars, .grid-more, .install { grid-template-columns: 1fr; }
-    .btn { width: 100%; justify-content: center; }
-    .final .card { padding: 44px 20px; border-radius: 18px; }
+    .wrap { padding: 0 18px; }
+    .brand span, .top .btn { display: none; }
+    .top nav { flex: 1; justify-content: space-between; margin-left: 12px; }
+    .top nav a { padding: 12px 6px; }
+    .hero { padding-top: 48px; }
+    .hero p { font-size: 17px; }
+    .stage { margin-top: 36px; padding-right: 0; }
+    .window { width: 620px; border-radius: 10px 0 0 0; }
+    section { padding-top: 76px; }
+    .grid, .path, .install { margin-top: 22px; }
+    .grid-2, .grid-3, .grid-ai, .more, .install { grid-template-columns: minmax(0, 1fr); }
+    .grid .card img, .grid .card:last-child img { aspect-ratio: 1.55; }
+    .card h3 { padding: 18px 18px 0; }
+    .card p { padding: 4px 18px 16px; }
+    .screen { margin-left: 18px; }
+    .more div { padding: 12px 0; }
+    .last { padding: 76px 0; }
   }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
 </style>
 </head>
 <body>
-
+<a class="skip" href="#content">본문으로 건너뛰기</a>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="#"><img src="images/icon.png" alt="" />Handy Writer</a>
-    <nav>
+    <a class="brand" href="./" aria-label="Handy Writer 홈"><img src="favicon.svg" width="28" height="28" alt="" /><span>Handy Writer</span></a>
+    <nav aria-label="주요 메뉴">
+      <a href="featuremap/">featuremap</a>
       <a href="#features">기능</a>
       <a href="#install">설치</a>
-      <a class="gh" href="https://github.com/handykang/handy-writer">GitHub</a>
+      <a href="https://github.com/handykang/handy-writer">GitHub</a>
     </nav>
+    <a class="btn btn-primary" data-download href="https://github.com/handykang/handy-writer/releases/latest">내려받기</a>
   </div>
 </header>
 
-<main>
-  <div class="hero">
-    <div class="wrap">
-      <img class="icon" src="images/icon.png" alt="Handy Writer 아이콘" />
-      <span class="eyebrow">무료 · 오픈소스(MIT) · macOS</span>
-      <h1>글은 <span class="mark">내 폴더의 마크다운</span>으로,<br />쓰는 일은 편하게</h1>
-      <p class="lead">Obsidian 볼트나 git 저장소를 그대로 여는 한국어 글쓰기 앱이에요. 맞춤법·원고지·A4 페이지 수·변경 기록처럼 긴 글에 필요한 도구를 한곳에 모았어요.</p>
-      <div class="cta">
-        <a class="btn btn-primary" data-download href="https://github.com/handykang/handy-writer/releases/latest">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c-.02-2.2 1.8-3.26 1.88-3.31-1.03-1.5-2.62-1.7-3.18-1.73-1.35-.14-2.64.8-3.33.8-.69 0-1.74-.78-2.87-.76-1.47.02-2.83.86-3.59 2.18-1.53 2.66-.39 6.6 1.1 8.76.73 1.06 1.6 2.24 2.73 2.2 1.1-.04 1.51-.71 2.84-.71 1.32 0 1.7.71 2.86.69 1.18-.02 1.93-1.07 2.65-2.13.84-1.22 1.18-2.41 1.2-2.47-.03-.01-2.3-.88-2.32-3.5zM14.2 6.14c.6-.73 1.01-1.75.9-2.76-.87.04-1.92.58-2.54 1.31-.56.65-1.05 1.69-.92 2.68.97.08 1.96-.49 2.56-1.23z"/></svg>
-          맥용 내려받기
+<main id="content" tabindex="-1">
+  <div class="wrap">
+    <div class="hero">
+      <h1>글은 내 폴더의 마크다운으로, <span>쓰는 일은 편하게.</span></h1>
+      <p>Obsidian 볼트나 git 저장소를 그대로 여는 한국어 글쓰기 앱이에요. 만든 사람이 매일 쓰면서 고치고 있어요.</p>
+      <div class="buttons">
+        <a class="btn btn-primary" data-download href="https://github.com/handykang/handy-writer/releases/latest"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c-.02-2.2 1.8-3.26 1.88-3.31-1.03-1.5-2.62-1.7-3.18-1.73-1.35-.14-2.64.8-3.33.8-.69 0-1.74-.78-2.87-.76-1.47.02-2.83.86-3.59 2.18-1.53 2.66-.39 6.6 1.1 8.76.73 1.06 1.6 2.24 2.73 2.2 1.1-.04 1.51-.71 2.84-.71 1.32 0 1.7.71 2.86.69 1.18-.02 1.93-1.07 2.65-2.13.84-1.22 1.18-2.41 1.2-2.47-.03-.01-2.3-.88-2.32-3.5zM14.2 6.14c.6-.73 1.01-1.75.9-2.76-.87.04-1.92.58-2.54 1.31-.56.65-1.05 1.69-.92 2.68.97.08 1.96-.49 2.56-1.23z"/></svg>맥용 내려받기</a>
+        <a class="btn btn-line" href="https://github.com/handykang/handy-writer"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.7 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>GitHub에서 보기</a>
+      </div>
+      <p class="note"><span data-version>최신 버전</span> · Apple Silicon 맥 · 자동 업데이트 · 무료 오픈소스(MIT)</p>
+      <div class="stage">
+        <div class="window"><i aria-hidden="true"></i><img src="images/write.webp" srcset="images/write-960.webp 960w, images/write.webp 1920w" sizes="(max-width: 640px) 360px, (max-width: 1200px) 86vw, 1024px" width="1920" height="1230" fetchpriority="high" alt="Handy Writer 화면. 왼쪽에 폴더와 글 목록, 가운데에 여행기 본문, 오른쪽에 태그와 백링크가 있다" /></div>
+      </div>
+    </div>
+
+    <section>
+      <h2>어떤 순서로 쓰는지 지도로 보세요. <span>글 한 편을 열고, 다듬고, 내보내기까지.</span></h2>
+      <ol class="path" aria-label="글 한 편 쓰기 순서">
+        <li><a href="featuremap/?card=welcome">시작 안내<img src="images/map-welcome.webp" width="560" height="359" loading="lazy" decoding="async" alt="" /></a></li>
+        <li><a href="featuremap/?card=write">글쓰기<img src="images/map-write.webp" width="560" height="359" loading="lazy" decoding="async" alt="" /></a></li>
+        <li><a href="featuremap/?card=spell">다듬기<img src="images/map-spell.webp" width="560" height="359" loading="lazy" decoding="async" alt="" /></a></li>
+        <li><a href="featuremap/?card=history">변경 기록<img src="images/map-history.webp" width="560" height="359" loading="lazy" decoding="async" alt="" /></a></li>
+        <li><a href="featuremap/?card=export">내보내기<img src="images/map-export.webp" width="560" height="359" loading="lazy" decoding="async" alt="" /></a></li>
+      </ol>
+      <div class="under">
+        <a class="btn btn-line" href="featuremap/?replay=polish-and-export">실제로 쓰는 모습 재생하기</a>
+        <a class="link" href="featuremap/">화면 15개 전체 지도 열기 →</a>
+      </div>
+    </section>
+
+    <section id="features">
+      <h2>쓰는 자리에서 바로 고쳐요. <span>맞춤법도, 지난 문장도 앱을 옮기지 않고 봐요.</span></h2>
+      <div class="grid grid-3">
+        <a class="card" href="featuremap/?card=spell">
+          <h3>맞춤법과 문장 다듬기</h3>
+          <p>겹말, 이중 피동, 번역투, 너무 긴 문장, 되풀이한 낱말, 섞어 쓴 표기를 찾아 하나씩 고치거나 건너뛰어요.</p>
+          <span class="screen"><img src="images/spell.webp" width="480" height="600" loading="lazy" decoding="async" alt="맞춤법 탭에서 몇일을 며칠로, 미리 예약을 예약으로 고치는 목록" /></span>
         </a>
-        <a class="btn btn-ghost" href="https://github.com/handykang/handy-writer">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.7 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
-          GitHub에서 보기
+        <a class="card" href="featuremap/?card=blocks">
+          <h3>/ 로 블록 넣기</h3>
+          <p>제목, 할 일, 표, 코드, 콜아웃을 이름으로 골라요. 블록은 끌어서 옮기고 단축키로도 바꿔요.</p>
+          <span class="screen"><img src="images/blocks.webp" width="600" height="750" loading="lazy" decoding="async" alt="빈 줄에서 슬래시를 눌러 연 블록 메뉴" /></span>
+        </a>
+        <a class="card" href="featuremap/?card=history">
+          <h3>변경 기록</h3>
+          <p>git 커밋마다 글의 버전을 카드로 넘겨요. 지운 말은 빨강, 쓴 말은 초록이고, 한 번에 되돌릴 수 있어요.</p>
+          <span class="screen"><img src="images/history.webp" width="660" height="825" loading="lazy" decoding="async" alt="지난 버전과 달라진 낱말을 색으로 표시한 변경 기록" /></span>
         </a>
       </div>
-      <p class="cta-note"><span data-version>최신 버전</span> · Apple Silicon 맥 · 자동 업데이트</p>
-      <div class="shot-hero frame">
-        <div class="bar" aria-hidden="true"><i></i><i></i><i></i></div>
-        <img src="images/overview.webp" width="960" height="615" alt="Handy Writer 화면: 왼쪽 폴더 트리와 즐겨찾기, 가운데 탭과 본문, 오른쪽 태그·백링크 패널" />
-      </div>
-    </div>
-  </div>
+    </section>
 
-  <section>
-    <div class="wrap">
-      <div class="section-head">
-        <h2>매일 쓰려고 만든 에디터</h2>
-        <p>제가 직접 매일 쓰면서 불편한 곳을 하나씩 고쳐 온 앱이에요. 그래서 기능보다 먼저 "글을 잃지 않을 것", "파일을 내 것으로 둘 것"을 지켜요.</p>
+    <section>
+      <h2>책 한 권도 폴더 하나로. <span>장마다 파일로 쓰고, 한 권으로 묶어 내보내요.</span></h2>
+      <div class="grid grid-2">
+        <a class="card" href="featuremap/?card=manuscript">
+          <h3>원고로 묶기</h3>
+          <p>장 순서를 끌어서 바꾸고 전체 분량과 목표를 봐요. 글자 수, 원고지 매수, A4 쪽수를 함께 세요.</p>
+          <span class="screen"><img src="images/manuscript.webp" width="858" height="621" loading="lazy" decoding="async" alt="장 다섯 개의 순서와 글자 수, 목표 진행률을 보여 주는 원고 창" /></span>
+        </a>
+        <a class="card" href="featuremap/?card=export">
+          <h3>PDF, Word, HTML, 마크다운</h3>
+          <p>종이와 여백, 글자 크기를 고르고 쪽마다 어떻게 나오는지 보고 저장해요. 원고는 장마다 제목이 붙어요.</p>
+          <span class="screen"><img src="images/export.webp" width="1320" height="956" loading="lazy" decoding="async" alt="종이 크기와 여백을 고르는 칸과 쪽 미리보기가 있는 PDF 내보내기 창" /></span>
+        </a>
       </div>
-      <div class="pillars">
-        <div class="pillar">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
-          <h3>파일 그대로</h3>
-          <p>작업 폴더의 <code>.md</code>를 그대로 읽고 써요. 손대지 않은 줄은 원문 그대로 남아서 git 변경 기록이 깔끔해요.</p>
-        </div>
-        <div class="pillar">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-1.5z"/><path d="M8 7h6M8 11h6"/></svg></div>
-          <h3>긴 글을 위한 도구</h3>
-          <p>폴더를 장으로 묶는 원고, A4 페이지 수, 원고지 매수, 오늘 쓴 양과 연속 기록.</p>
-        </div>
-        <div class="pillar">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg></div>
-          <h3>한국어 글쓰기</h3>
-          <p>맞춤법, 겹말·번역투 다듬기, 표기 통일, 200자 원고지 규칙까지 한국어에 맞췄어요.</p>
-        </div>
-        <div class="pillar">
-          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></div>
-          <h3>언제든 되돌리기</h3>
-          <p>git 커밋마다 글의 버전을 카드로 넘겨 보고 되돌려요. 저장 실패와 바깥 변경도 막아 줘요.</p>
-        </div>
-      </div>
-    </div>
-  </section>
+    </section>
 
-  <section class="real">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>실제로 이렇게 쓰고 있어요</h2>
-        <p>만든 사람의 실제 작업 폴더예요. 기고 초안과 발행본, 리뷰 메모를 폴더로 나눠 두고, 같은 폴더를 git으로 백업해요.</p>
+    <section>
+      <h2>Obsidian, git과 같은 폴더를 써요. <span>글은 내 컴퓨터의 .md 파일로 남아요.</span></h2>
+      <div class="grid grid-3">
+        <a class="card" href="featuremap/?card=write">
+          <h3>같은 문법, 같은 폴더</h3>
+          <p>[[위키링크]], 백링크, 태그, 콜아웃, 각주, 끼워 넣기가 Obsidian과 같아서 두 앱을 번갈아 써도 돼요.</p>
+          <span class="screen"><img src="images/links.webp" width="480" height="600" loading="lazy" decoding="async" alt="글의 태그와 백링크, 나가는 링크를 보여 주는 연결 탭" /></span>
+        </a>
+        <a class="card" href="featuremap/?card=graph">
+          <h3>그래프 보기</h3>
+          <p>글과 링크를 한눈에 봐요. 글 이름을 바꾸면 다른 글에 있는 링크도 함께 고쳐요.</p>
+          <span class="screen"><img src="images/graph.webp" width="660" height="825" loading="lazy" decoding="async" alt="여행기 글들이 링크로 이어진 그래프" /></span>
+        </a>
+        <a class="card" href="featuremap/?card=git">
+          <h3>Git 동기화</h3>
+          <p>컴퓨터의 git과 SSH 키를 그대로 써요. 자동 커밋과 올리기도 켤 수 있고, 글이 충돌하면 멈추고 알려요.</p>
+          <span class="screen"><img src="images/git.webp" width="480" height="600" loading="lazy" decoding="async" alt="바뀐 파일과 커밋, 동기화 버튼이 있는 Git 화면" /></span>
+        </a>
       </div>
-      <figure class="real-shot">
-        <div class="frame"><img src="images/real.webp" width="1600" height="889" loading="lazy" alt="실제 사용 화면: 기고 초안을 쓰는 중인 Handy Writer. 왼쪽에 리뷰·발행본·초안 폴더, 가운데 글 본문과 속성, 오른쪽 태그 패널" /></div>
-        <figcaption>기고 초안을 쓰는 중 · 제목 아래 태그와 글 속성, 오른쪽 연결 패널</figcaption>
-      </figure>
-    </div>
-  </section>
+    </section>
 
-  <section class="features" id="features">
-    <div class="wrap">
-      <div class="feature">
-        <div class="copy">
-          <div class="kicker">다듬기</div>
-          <h3>맞춤법과 문장 다듬기를<br />쓰는 자리에서</h3>
-          <p>입력하는 대로 밑줄로 알려 주고, 맞춤법 탭에서 앞뒤 글과 함께 하나씩 고치거나 건너뛰어요.</p>
-          <ul>
-            <li>겹말(미리 예약), 이중 피동, 번역투를 바로 고치기</li>
-            <li>너무 긴 문장, 되풀이한 낱말 알려 주기</li>
-            <li>웹사이트/웹 사이트처럼 섞어 쓴 표기 통일</li>
-            <li>내 표기 사전 <code>.handy-writer/style.md</code></li>
-          </ul>
-        </div>
-        <div class="frame"><img src="images/spell.webp" width="960" height="615" loading="lazy" alt="맞춤법 탭과 본문의 밑줄" /></div>
+    <section>
+      <h2>글만 남기고 쓰세요. <span>다른 글과 버튼은 잠시 숨겨요.</span></h2>
+      <div class="grid grid-2">
+        <a class="card" href="featuremap/?card=focus">
+          <h3>집중 모드</h3>
+          <p>지금 쓰는 문단만 진하게 보여요. 쓰는 줄은 늘 화면 가운데에 머물러요.</p>
+          <span class="screen"><img src="images/focus.webp" width="1110" height="804" loading="lazy" decoding="async" alt="한 문단만 진하고 나머지는 흐린 집중 모드" /></span>
+        </a>
+        <a class="card" href="featuremap/?card=lamp">
+          <h3>타자기 조명 모드</h3>
+          <p>조명이 쓰는 줄을 따라가요. 타자기 글꼴과 타자 소리를 켜고 끌 수 있어요.</p>
+          <span class="screen"><img src="images/lamp.webp" width="1110" height="804" loading="lazy" decoding="async" alt="타자기 글꼴로 쓴 글 아래를 조명이 비추는 화면" /></span>
+        </a>
       </div>
+    </section>
 
-      <div class="feature flip">
-        <div class="copy">
-          <div class="kicker">변경 기록</div>
-          <h3>고친 흔적을<br />카드로 넘겨 보기</h3>
-          <p>git 커밋마다 이 글의 버전을 늘어놓고 ←/→로 넘겨요. 추가는 초록, 삭제는 빨강으로 낱말 단위까지 보여 줘요.</p>
-          <ul>
-            <li>재생 버튼으로 바뀐 과정을 차례로 보기</li>
-            <li>이름을 바꾼 글도 끝까지 따라가기</li>
-            <li>"이 버전으로 되돌리기" 한 번</li>
-          </ul>
-        </div>
-        <div class="frame"><img src="images/history.webp" width="960" height="615" loading="lazy" alt="변경 기록 캐러셀: 버전 사이의 추가와 삭제" /></div>
+    <section>
+      <h2>AI는 부를 때만 움직여요. <span>연결하지 않아도 나머지 기능은 모두 쓸 수 있어요.</span></h2>
+      <div class="grid grid-ai">
+        <a class="card" href="featuremap/?card=ai">
+          <h3>교정, 다듬기, 퇴고</h3>
+          <p>고친 곳마다 이유를 보고 골라서 적용해요. Claude Code(키 필요 없음), Anthropic API 키, Ollama 같은 로컬 모델 가운데 골라요.</p>
+          <span class="screen"><img src="images/ai.webp" width="480" height="600" loading="lazy" decoding="async" alt="맞춤법 교정, 다듬기, 퇴고, 이어쓰기 버튼이 있는 AI 탭" /></span>
+        </a>
+        <a class="card" href="featuremap/?card=draft">
+          <h3>목차부터 짜는 초안</h3>
+          <p>목차를 먼저 고친 다음 초안을 받아요. 유튜브 자막도 자료로 넣고, 내 글쓰기 룰을 모든 요청에 붙일 수 있어요.</p>
+          <span class="screen"><img src="images/draft.webp" width="1008" height="750" loading="lazy" decoding="async" alt="주제와 글 종류, 문체, 분량을 고르는 AI 초안 만들기 창" /></span>
+        </a>
       </div>
+    </section>
 
-      <div class="feature">
-        <div class="copy">
-          <div class="kicker">원고</div>
-          <h3>책 한 권 분량도<br />폴더 하나로</h3>
-          <p>폴더를 원고로 묶어 장 순서를 끌어서 바꾸고, 전체 분량과 목표 진행률을 봐요. 한 파일로 내보내면 장마다 제목이 붙어요.</p>
-          <ul>
-            <li>A4 페이지 수와 페이지 구분선 (한글·Word 기본값 기준)</li>
-            <li>글자 수·원고지 매수 목표 분량</li>
-            <li>마크다운 · HTML · PDF · Word(.docx) 내보내기</li>
-          </ul>
-        </div>
-        <div class="frame"><img src="images/manuscript.webp" width="960" height="615" loading="lazy" alt="원고 보기: 장 목록과 분량, 목표 진행률" /></div>
-      </div>
+    <section>
+      <h2>그 밖의 기능</h2>
+      <dl class="more">
+        <div><dt>파일 그대로</dt><dd>손대지 않은 줄은 원문 그대로 남아서 git 기록이 깔끔해요. frontmatter도 보존해요.</dd></div>
+        <div><dt>글을 잃지 않게</dt><dd>저장하지 못했거나 다른 프로그램이 같은 글을 고치면 덮어쓰지 않고 물어봐요.</dd></div>
+        <div><dt>전체 검색</dt><dd>제목, 태그, 본문을 한 번에 찾고, 열면 찾은 낱말로 바로 가요.</dd></div>
+        <div><dt>링크에서 가져오기</dt><dd>블로그나 기사 주소를 넣으면 본문만 뽑아 새 글로 만들어요.</dd></div>
+        <div><dt>첨부</dt><dd>이미지를 붙여 넣고 자르고 나란히 놓아요. 영상과 PDF도 넣을 수 있어요.</dd></div>
+        <div><dt>탭과 분할 화면</dt><dd>두 글을 나란히 놓고 써요.</dd></div>
+        <div><dt>명령 팔레트</dt><dd><kbd>⌘⇧P</kbd>로 모든 기능을 이름으로 찾아요.</dd></div>
+        <div><dt>오늘 쓴 양</dt><dd>하루에 쓴 양과 며칠째 이어 쓰는지 보여 줘요.</dd></div>
+        <div><dt>내 표기 사전</dt><dd>자주 쓰는 표기를 <code>.handy-writer/style.md</code>에 적어 두면 그대로 맞춰 줘요.</dd></div>
+        <div><dt>기록 재생</dt><dd>바뀐 과정을 차례로 재생해요. 이름을 바꾼 글도 끝까지 따라가요.</dd></div>
+        <div><dt>4개 언어 화면</dt><dd>한국어, English, 日本語, 简体中文. 맞춤법 도구는 한국어 화면에서만 나와요.</dd></div>
+        <div><dt>앱 안 도움말</dt><dd><kbd>F1</kbd>을 누르면 모든 기능이 그림과 함께 나와요.</dd></div>
+      </dl>
+    </section>
 
-      <div class="feature flip">
-        <div class="copy">
-          <div class="kicker">연결</div>
-          <h3>Obsidian과 같은 문법,<br />같은 폴더</h3>
-          <p><code>[[위키링크]]</code>, 백링크, 태그, 콜아웃, 각주, <code>![[글#소제목]]</code> 끼워 넣기까지 Obsidian 문법 그대로라 두 앱을 번갈아 써도 돼요.</p>
-          <ul>
-            <li>글과 링크를 그래프로 보기</li>
-            <li>글 이름을 바꾸면 다른 글의 링크도 함께 수정</li>
-            <li>frontmatter는 숨기고 저장할 때 그대로 보존</li>
-          </ul>
-        </div>
-        <div class="frame"><img src="images/graph.webp" width="960" height="615" loading="lazy" alt="글과 링크를 보여 주는 그래프 보기" /></div>
-      </div>
-
-      <div class="feature">
-        <div class="copy">
-          <div class="kicker">AI는 선택</div>
-          <h3>필요할 때만 부르는 AI</h3>
-          <p>내 컴퓨터의 Claude Code(키 필요 없음), Anthropic API 키, Ollama 같은 OpenAI 호환 로컬 모델 중에서 골라요. 내가 누를 때만 움직여요.</p>
-          <ul>
-            <li>퇴고: 고친 곳마다 이유를 보고 골라서 적용</li>
-            <li>목차부터 함께 짜는 초안 만들기 (유튜브 자막도 자료로)</li>
-            <li>나의 글쓰기 룰을 폴더에 두고 모든 요청에 포함</li>
-          </ul>
-        </div>
-        <div class="frame"><img src="images/draft.webp" width="960" height="615" loading="lazy" alt="AI 초안 만들기 화면" /></div>
-      </div>
-
-      <div class="feature flip">
-        <div class="copy">
-          <div class="kicker">집중</div>
-          <h3>글만 남기는 집중 모드</h3>
-          <p>사이드바와 패널을 숨기고 지금 쓰는 문단만 진하게. 커서 줄은 늘 화면 가운데에 머무는 타자기 스크롤이에요.</p>
-          <ul>
-            <li>탭과 분할 화면으로 두 글을 나란히</li>
-            <li>명령 팔레트 <code>⌘⇧P</code>로 모든 기능을 이름으로</li>
-          </ul>
-        </div>
-        <div class="frame"><img src="images/focus.webp" width="960" height="615" loading="lazy" alt="집중 모드: 지금 쓰는 문단만 진하게 보이는 화면" /></div>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="wrap">
-      <div class="section-head">
-        <h2>그 밖에도</h2>
-        <p>앱 안의 도움말(<code>F1</code>)에 모든 기능이 그림과 함께 있어요.</p>
-      </div>
-      <div class="grid-more">
-        <div class="more"><h4>Git 동기화</h4><p>컴퓨터의 git을 그대로 써서 SSH 키가 그대로. 자동 커밋·푸시, 안전한 충돌 해결.</p></div>
-        <div class="more"><h4>노션 같은 에디터</h4><p><code>/</code> 블록 메뉴, 블록 끌어 옮기기, 할 일·표·코드 블록, 블록 단축키.</p></div>
-        <div class="more"><h4>첨부</h4><p>이미지 붙여넣기·자르기·나란히 놓기, 영상·PDF 첨부. Obsidian 문법 호환.</p></div>
-        <div class="more"><h4>전체 검색</h4><p>제목·태그·본문을 한 번에. 결과를 열면 찾은 낱말로 바로 이동.</p></div>
-        <div class="more"><h4>링크에서 가져오기</h4><p>블로그·기사 주소를 넣으면 본문만 뽑아 마크다운 새 글로.</p></div>
-        <div class="more"><h4>4개 언어 화면</h4><p>한국어 · English · 日本語 · 简体中文. 맞춤법 도구는 한국어 화면에서만.</p></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="features" id="install">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>설치</h2>
-        <p>지금은 Apple Silicon 맥용만 배포해요. 한 번 설치하면 새 버전을 알아서 받아요.</p>
-      </div>
+    <section id="install">
+      <h2>설치하기 <span>지금은 Apple Silicon 맥용만 있어요. 한 번 설치하면 새 버전을 알아서 받아요.</span></h2>
       <div class="install">
-        <div class="step">
-          <h3>1. 내려받아 옮기기</h3>
+        <div>
+          <h3>내려받아 옮기기</h3>
           <ol>
             <li><a data-download href="https://github.com/handykang/handy-writer/releases/latest">최신 릴리스</a>에서 <code>.dmg</code>를 받아요.</li>
             <li>열어서 Handy Writer를 <b>응용 프로그램</b> 폴더로 끌어 놓아요.</li>
-            <li>작업 폴더(Obsidian 볼트도 돼요)를 고르면 바로 시작해요.</li>
+            <li>작업 폴더를 고르면 바로 시작해요. Obsidian 볼트도 돼요.</li>
           </ol>
         </div>
-        <div class="step">
-          <h3>2. "손상되었기 때문에 열 수 없습니다"가 뜨면</h3>
-          <p>Apple 공증을 받지 않은 앱이라 생기는 격리 표시예요. 터미널에서 한 줄이면 열려요.</p>
-          <pre>xattr -cr "/Applications/Handy Writer.app"</pre>
+        <div>
+          <h3>"손상되었기 때문에 열 수 없습니다"가 뜨면</h3>
+          <p>Apple 공증을 받지 않은 앱이라 맥이 막아 둔 거예요. 터미널에 아래 한 줄을 넣으면 열려요.</p>
+          <div class="command"><code>xattr -cr "/Applications/Handy Writer.app"</code><button class="btn" type="button" data-copy aria-live="polite">복사</button></div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <div class="final">
-    <div class="wrap">
-      <div class="card">
-        <h2>오늘 쓸 글, 여기서 시작해 보세요</h2>
-        <p>무료이고 코드는 모두 공개돼 있어요. 버그나 바라는 기능은 GitHub 이슈로 알려 주세요.</p>
-        <div class="cta" style="margin-top:0">
-          <a class="btn btn-primary" data-download href="https://github.com/handykang/handy-writer/releases/latest">맥용 내려받기</a>
-          <a class="btn btn-ghost" href="https://github.com/handykang/handy-writer/issues">이슈 남기기</a>
-        </div>
+    <div class="last">
+      <h2>무료이고, 코드는 모두 공개돼 있어요. <span>버그나 바라는 기능은 GitHub 이슈로 알려 주세요.</span></h2>
+      <div class="buttons">
+        <a class="btn btn-primary" data-download href="https://github.com/handykang/handy-writer/releases/latest">맥용 내려받기</a>
+        <a class="btn btn-line" href="https://github.com/handykang/handy-writer/issues">이슈 남기기</a>
       </div>
     </div>
   </div>
@@ -433,7 +350,7 @@
 <footer>
   <div class="wrap">
     <span>© Handy Writer · MIT License</span>
-    <span><a href="https://github.com/handykang/handy-writer">GitHub</a> · <a href="https://github.com/handykang/handy-writer/releases">릴리스 노트</a></span>
+    <nav aria-label="바닥글"><a href="featuremap/">featuremap</a><a href="https://github.com/handykang/handy-writer">GitHub</a><a href="https://github.com/handykang/handy-writer/releases">릴리스 노트</a></nav>
   </div>
 </footer>
 
@@ -450,6 +367,13 @@
       if (v && release.tag_name) v.textContent = release.tag_name;
     } catch {}
   })();
+
+  document.querySelector("[data-copy]").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    const copied = await navigator.clipboard.writeText(button.previousElementSibling.textContent).then(() => true, () => false);
+    button.textContent = copied ? "복사했어요" : "직접 복사해 주세요";
+    setTimeout(() => { button.textContent = "복사"; }, 2000);
+  });
 </script>
 </body>
 </html>
