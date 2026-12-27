@@ -68,7 +68,7 @@
     {
       "id": "blocks",
       "title": "블록 넣기",
-      "subtitle": "/ 를 누르면 나오는 메뉴 (자동 댓글 시험 문구)",
+      "subtitle": "/ 를 누르면 나오는 메뉴",
       "keywords": [
         "슬래시",
         "표",
@@ -163,7 +163,7 @@
     {
       "id": "export",
       "title": "내보내기",
-      "subtitle": "PDF, Word, HTML, 마크다운 (자동 댓글 시험 문구)",
+      "subtitle": "PDF, Word, HTML, 마크다운",
       "keywords": [
         "PDF",
         "Word",
