@@ -2,6 +2,7 @@
 // 화면은 `pnpm build` 결과 그대로이고, `window.api` 호출은 창을 숨긴 진짜 앱(Electron)이 처리한다.
 // 글은 scripts/demo-content.mjs 의 견본뿐이고 매번 새 임시 폴더에 만든다.
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import http from "node:http";
 import { createRequire } from "node:module";
@@ -138,8 +139,8 @@ export async function serveApp({ port = 0 } = {}) {
       return json({ next: events.length, events: from < 0 ? [] : events.slice(from) });
     }
     if (url.pathname === "/__api") {
-      const request_ = JSON.parse(await readBody(request));
-      return json(await callApp(request_).then((value) => ({ value }), (error) => ({ error: error.message.split("\n")[0] })));
+      const apiCall = JSON.parse(await readBody(request));
+      return json(await callApp(apiCall).then((value) => ({ value }), (error) => ({ error: error.message.split("\n")[0] })));
     }
     if (url.pathname.startsWith("/__asset/")) {
       const file = path.join(workspace, decodeURIComponent(url.pathname.slice("/__asset/".length)));
@@ -164,41 +165,51 @@ export async function serveApp({ port = 0 } = {}) {
   await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${server.address().port}`;
 
-  const app = await electron.launch({
-    executablePath: createRequire(import.meta.url)("electron"),
-    args: [ROOT, "--lang=ko-KR", `--user-data-dir=${userData}`],
-    env: e2eLaunchEnv({ ELECTRON_RENDERER_URL: `${url}/__host`, HANDY_WRITER_CLAUDE_PATH: path.join(ROOT, "e2e/fake-claude.mjs") }),
-  });
-  host = await app.firstWindow();
-  await host.waitForFunction(() => window.api !== undefined);
-  await host.exposeFunction("__forward", (name, value) => events.push({ name, value }));
-  const methods = await host.evaluate(() => {
-    const names = [];
-    const walk = (value, prefix) => {
-      for (const [key, child] of Object.entries(value)) {
-        const name = prefix ? `${prefix}.${key}` : key;
-        if (typeof child === "function") names.push(name);
-        else if (typeof child === "object") walk(child, name);
-      }
-    };
-    walk(window.api, "");
-    for (const name of names) {
-      const keys = name.split(".");
-      const method = keys.pop();
-      if (/^on[A-Z]/.test(method)) keys.reduce((parent, key) => parent[key], window.api)[method]((value) => window.__forward(name, value));
+  let app;
+  const close = async () => {
+    const child = app?.process();
+    if (child && child.exitCode === null && child.signalCode === null) {
+      const exited = once(child, "exit");
+      child.kill();
+      await exited;
     }
-    return names;
-  });
-  const setup = `<script>(${installApi})(${JSON.stringify({ methods, platform: process.platform, pollMs: POLL_MS })})</script>`;
-  indexHtml = fs.readFileSync(path.join(RENDERER, "index.html"), "utf8").replace("<head>", `<head>${setup}`);
-
-  return {
-    url,
-    close: async () => {
-      app.process().kill();
-      server.close();
-      server.closeAllConnections();
-      fs.rmSync(home, { recursive: true, force: true });
-    },
+    server.close();
+    server.closeAllConnections();
+    // 앱의 하위 프로세스가 마지막 파일을 쓰는 중이면 잠시 뒤 다시 지운다.
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
+
+  try {
+    app = await electron.launch({
+      executablePath: createRequire(import.meta.url)("electron"),
+      args: [ROOT, "--lang=ko-KR", `--user-data-dir=${userData}`],
+      env: e2eLaunchEnv({ ELECTRON_RENDERER_URL: `${url}/__host`, HANDY_WRITER_CLAUDE_PATH: path.join(ROOT, "e2e/fake-claude.mjs") }),
+    });
+    host = await app.firstWindow();
+    await host.waitForFunction(() => window.api !== undefined);
+    await host.exposeFunction("__forward", (name, value) => events.push({ name, value }));
+    const methods = await host.evaluate(() => {
+      const names = [];
+      const walk = (value, prefix) => {
+        for (const [key, child] of Object.entries(value)) {
+          const name = prefix ? `${prefix}.${key}` : key;
+          if (typeof child === "function") names.push(name);
+          else if (typeof child === "object") walk(child, name);
+        }
+      };
+      walk(window.api, "");
+      for (const name of names) {
+        const keys = name.split(".");
+        const method = keys.pop();
+        if (/^on[A-Z]/.test(method)) keys.reduce((parent, key) => parent[key], window.api)[method]((value) => window.__forward(name, value));
+      }
+      return names;
+    });
+    const setup = `<script>(${installApi})(${JSON.stringify({ methods, platform: process.platform, pollMs: POLL_MS })})</script>`;
+    indexHtml = fs.readFileSync(path.join(RENDERER, "index.html"), "utf8").replace("<head>", `<head>${setup}`);
+    return { url, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }

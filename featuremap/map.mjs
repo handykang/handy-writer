@@ -16,7 +16,8 @@ const SITE = path.resolve(MAP, "../site/public");
 function installFeaturemap() {
   const folder = path.join(os.homedir(), ".cache/handy-writer/featuremap", FEATUREMAP_COMMIT);
   const cli = path.join(folder, "packages/cli/dist/bin.js");
-  if (fs.existsSync(cli)) return cli;
+  const installed = path.join(folder, ".installed");
+  if (fs.existsSync(installed)) return cli;
   fs.rmSync(folder, { recursive: true, force: true });
   fs.mkdirSync(folder, { recursive: true });
   const run = (command, ...args) => execFileSync(command, args, { cwd: folder, stdio: ["ignore", "ignore", "inherit"] });
@@ -25,6 +26,7 @@ function installFeaturemap() {
   run("git", "checkout", "-q", "FETCH_HEAD");
   run("corepack", "pnpm", "install", "--frozen-lockfile");
   run("corepack", "pnpm", "build");
+  fs.writeFileSync(installed, "");
   return cli;
 }
 
@@ -49,18 +51,21 @@ if (command === "build") {
   const runInApp = async (turns) => {
     const app = await serveApp();
     const run = (args) =>
-      new Promise((resolve) => {
-        spawn(process.execPath, [cli, command, MAP, "--base-url", app.url, ...args], { stdio: "inherit" }).on("exit", resolve);
+      new Promise((resolve, reject) => {
+        spawn(process.execPath, [cli, command, MAP, "--base-url", app.url, ...args], { stdio: "inherit" }).on("exit", resolve).on("error", reject);
       });
     let ok = true;
-    for (const args of turns) ok = (await run(args)) === 0 && ok;
-    await app.close();
+    try {
+      for (const args of turns) ok = (await run(args)) === 0 && ok;
+    } finally {
+      await app.close();
+    }
     return ok;
   };
   // capture 는 여러 카드를 동시에 여는데 앱의 작업 폴더는 하나라 글이 섞인다.
   // 흐름마다 앱을 따로 띄우고, 한 흐름 안에서는 한 장씩 찍는다.
-  const groups = command === "capture" && options.length === 0 ? cardsByFlow().map((ids) => ids.map((id) => ["--card", id])) : [[options]];
-  const results = await Promise.all(groups.map(runInApp));
+  const turnsByApp = command === "capture" && options.length === 0 ? cardsByFlow().map((ids) => ids.map((id) => ["--card", id])) : [[options]];
+  const results = await Promise.all(turnsByApp.map(runInApp));
   if (results.includes(false)) process.exitCode = 1;
 } else {
   console.error("사용법: node featuremap/map.mjs build | capture | record");
