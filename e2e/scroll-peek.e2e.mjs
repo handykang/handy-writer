@@ -126,6 +126,13 @@ assert(outlineText.includes(clickedTitle), `클릭 이동 후 좌상단 OutlineP
 const scrollerTop = await page.locator("[data-note-scroller]").first().evaluate((el) => el.scrollTop);
 assert(scrollerTop > 50, `실제로 스크롤 위치가 이동했다 (scrollTop=${Math.round(scrollerTop)})`);
 
+// 클릭 후 다시 눈금에 올렸다가 벗어나면 팝오버가 정상적으로 자동 닫힌다 (pointerInPopoverRef 잔류 방지)
+await page.mouse.move(railBox.x + railBox.width / 2, railBox.y + railBox.height * 0.4, { steps: 5 });
+await popover.waitFor({ state: "visible", timeout: 3000 });
+await page.mouse.move(400, 400, { steps: 5 });
+await sleep(320);
+assert((await popover.count()) === 0, "클릭 이동 후 다시 호버했다가 벗어나면 팝오버가 깔끔하게 닫힌다");
+
 // 4. 돋보기 빠른 필터 검색 (제목 + 본문 미리보기 검색) 및 Enter 이동
 await page.mouse.move(railBox.x + railBox.width / 2, railBox.y + railBox.height * 0.3, { steps: 5 });
 await popover.waitFor({ state: "visible", timeout: 3000 });
@@ -155,11 +162,13 @@ await popover.getByTestId("minimap-search-input").press("Escape");
 await sleep(200);
 assert((await popover.count()) === 0, "Esc를 누르면 검색 팝오버가 닫힌다");
 
-// 5. FindBar(우상단 z-30)와 겹침 없음 확인
+// 5. FindBar(우상단 z-30) 및 바꾸기 확장 상태와 겹침 없음 확인
 await page.keyboard.press(`${MOD}+f`);
 await sleep(250);
 const findBar = page.getByRole("search", { name: "글 안에서 찾기" });
 assert(await findBar.isVisible(), "FindBar가 열린다");
+await findBar.getByLabel("바꾸기").check();
+await sleep(150);
 const findBox = await findBar.boundingBox();
 const railBoxWithFind = await rail.boundingBox();
 assert(findBox.x + findBox.width <= railBoxWithFind.x + 2, "FindBar와 우측 눈금 레일이 겹치지 않는다");
@@ -167,7 +176,7 @@ await page.mouse.move(railBoxWithFind.x + railBoxWithFind.width / 2, railBoxWith
 await popover.waitFor({ state: "visible", timeout: 3000 });
 assert(await popover.isVisible(), "FindBar가 열린 상태에서도 팝오버가 정상 표시된다");
 const popBoxWithFind = await popover.boundingBox();
-assert(popBoxWithFind.y >= findBox.y + findBox.height, `팝오버가 FindBar 아래로 피해 겹치지 않는다 (popTop=${Math.round(popBoxWithFind.y)}, findBottom=${Math.round(findBox.y + findBox.height)})`);
+assert(popBoxWithFind.y >= findBox.y + findBox.height, `팝오버가 확장된 FindBar 아래로 피해 겹치지 않는다 (popTop=${Math.round(popBoxWithFind.y)}, findBottom=${Math.round(findBox.y + findBox.height)})`);
 await page.keyboard.press("Escape");
 await page.mouse.move(400, 400);
 await sleep(300);

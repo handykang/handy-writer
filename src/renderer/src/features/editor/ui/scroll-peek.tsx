@@ -117,6 +117,7 @@ export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpe
   queryRef.current = query;
   const closeTimerRef = useRef<number | undefined>(undefined);
   const measureFrameRef = useRef<number | null>(null);
+  const activeFrameRef = useRef<number | null>(null);
   const scrollFrameRef = useRef<number | null>(null);
 
   const cancelClose = useCallback(() => {
@@ -125,6 +126,7 @@ export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpe
 
   const closePopover = useCallback(() => {
     window.clearTimeout(closeTimerRef.current);
+    pointerInPopoverRef.current = false;
     setOpen(false);
     setQuery("");
     setSearchFocused(false);
@@ -192,8 +194,14 @@ export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpe
     itemsRef.current = next;
     setItems((prev) => (sameItems(prev, next) ? prev : next));
     scheduleMeasure();
-    window.requestAnimationFrame(() => {
+    if (activeFrameRef.current !== null) window.cancelAnimationFrame(activeFrameRef.current);
+    activeFrameRef.current = window.requestAnimationFrame(() => {
+      activeFrameRef.current = null;
       if (editor.isDestroyed) return;
+      if (editor.isFocused) {
+        setActivePos(findActivePosByCursor(editor, itemsRef.current));
+        return;
+      }
       const scroller = columnRef.current?.closest<HTMLElement>("[data-note-scroller]") ?? null;
       setActivePos(findActivePosInView(editor, itemsRef.current, scroller));
     });
@@ -203,9 +211,17 @@ export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpe
     refreshItems();
   }, [noteName, refreshItems]);
 
+  // FindBar가 열리거나 내부 "바꾸기" 토글로 높이가 달라져도 팝오버가 겹치지 않게 추적한다.
   useEffect(() => {
     scheduleMeasure();
-  }, [findOpen, scheduleMeasure]);
+    if (!findOpen) return;
+    const scroller = columnRef.current?.closest<HTMLElement>("[data-note-scroller]");
+    const findBar = scroller?.parentElement?.querySelector<HTMLElement>('[role="search"]');
+    if (!findBar) return;
+    const observer = new ResizeObserver(scheduleMeasure);
+    observer.observe(findBar);
+    return () => observer.disconnect();
+  }, [columnRef, findOpen, scheduleMeasure]);
 
   useEffect(() => {
     const scroller = columnRef.current?.closest<HTMLElement>("[data-note-scroller]");
@@ -229,7 +245,6 @@ export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpe
 
     scroller.addEventListener("scroll", onScroll, { passive: true });
     editor.on("transaction", onTransaction);
-    editor.on("update", refreshItems);
     editor.on("create", refreshItems);
     editor.on("selectionUpdate", onSelectionUpdate);
 
@@ -242,12 +257,12 @@ export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpe
     return () => {
       scroller.removeEventListener("scroll", onScroll);
       editor.off("transaction", onTransaction);
-      editor.off("update", refreshItems);
       editor.off("create", refreshItems);
       editor.off("selectionUpdate", onSelectionUpdate);
       observer.disconnect();
       window.removeEventListener("resize", scheduleMeasure);
       if (measureFrameRef.current !== null) window.cancelAnimationFrame(measureFrameRef.current);
+      if (activeFrameRef.current !== null) window.cancelAnimationFrame(activeFrameRef.current);
       if (scrollFrameRef.current !== null) window.cancelAnimationFrame(scrollFrameRef.current);
       window.clearTimeout(closeTimerRef.current);
     };
@@ -278,7 +293,7 @@ export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpe
     const observer = new ResizeObserver(updateHeight);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [open, query, hoveredIndex, items.length]);
+  }, [open]);
 
   const filteredItems = useMemo(() => filterMinimapItems(items, query), [items, query]);
   const topLevel = useMemo(() => Math.min(...items.map((item) => item.level), 6), [items]);
@@ -331,18 +346,34 @@ export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpe
 
   const shiftWindow = useCallback(
     (delta: number) => {
-      setWindowStart((prev) => {
-        const next = Math.min(Math.max(0, filteredItems.length - WINDOW_SIZE), Math.max(0, prev + delta));
-        setHoveredIndex((current) => {
-          if (current < next) return next;
-          if (current >= next + WINDOW_SIZE) return Math.min(filteredItems.length - 1, next + WINDOW_SIZE - 1);
-          return current;
-        });
-        return next;
+      const next = Math.min(maxStart, Math.max(0, effectiveWindowStart + delta));
+      setWindowStart(next);
+      setHoveredIndex((current) => {
+        if (current < next) return next;
+        if (current >= next + WINDOW_SIZE) return Math.min(filteredItems.length - 1, next + WINDOW_SIZE - 1);
+        return current;
       });
     },
-    [filteredItems.length],
+    [effectiveWindowStart, filteredItems.length, maxStart],
   );
+
+  // 긴 목록에서 팝오버 위 휠 스크롤은 에디터 대신 팝오버 구간만 옮긴다 (native non-passive 리스너).
+  const shiftWindowRef = useRef(shiftWindow);
+  shiftWindowRef.current = shiftWindow;
+  const filteredLenRef = useRef(filteredItems.length);
+  filteredLenRef.current = filteredItems.length;
+  useEffect(() => {
+    if (!open || !popoverRef.current) return;
+    const el = popoverRef.current;
+    const onWheel = (event: WheelEvent) => {
+      if (filteredLenRef.current <= WINDOW_SIZE) return;
+      event.preventDefault();
+      event.stopPropagation();
+      shiftWindowRef.current(event.deltaY > 0 ? 1 : -1);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [open]);
 
   const onSearchChange = (value: string) => {
     setQuery(value);
@@ -391,11 +422,15 @@ export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpe
     scroller.scrollBy({ top: event.deltaY });
   };
 
-  const onPopoverWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-    if (filteredItems.length <= WINDOW_SIZE) return;
-    event.preventDefault();
-    event.stopPropagation();
-    shiftWindow(event.deltaY > 0 ? 1 : -1);
+  const openFromKeyboard = () => {
+    if (!railMetrics || items.length === 0) return;
+    const activeIdx = Math.max(0, items.findIndex((item) => item.pos === effectiveActivePos));
+    cancelClose();
+    setOpen(true);
+    setHoveredIndex(activeIdx);
+    setWindowStart(computeVisibleWindow(items.length, activeIdx, WINDOW_SIZE).start);
+    setAnchorY(railMetrics.top + (tickPositions[activeIdx] ?? railMetrics.height / 2));
+    window.requestAnimationFrame(() => searchInputRef.current?.focus());
   };
 
   if (!railMetrics || items.length === 0) return null;
@@ -411,6 +446,7 @@ export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpe
       <div
         ref={railRef}
         role="navigation"
+        tabIndex={0}
         aria-label={t("문서 미니맵")}
         data-testid="scroll-rail"
         data-minimap-mode={items[0]?.kind}
@@ -432,12 +468,18 @@ export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpe
           pointerInRailRef.current = false;
           scheduleClose();
         }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            openFromKeyboard();
+          }
+        }}
         onClick={(event) => {
           const nearest = findNearestTickIndex(tickPositions, event.clientY - railMetrics.top);
           if (nearest >= 0) jumpToItem(items[nearest]);
         }}
         onWheel={onRailWheel}
-        className="fixed z-20 cursor-pointer select-none"
+        className="fixed z-20 cursor-pointer rounded-sm outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60"
       >
         {items.map((item, index) => {
           const y = tickPositions[index] ?? 0;
@@ -489,7 +531,6 @@ export function ScrollPeek({ editor, noteName, columnRef, isMain = true, findOpe
             pointerInPopoverRef.current = false;
             scheduleClose();
           }}
-          onWheel={onPopoverWheel}
           className="fixed z-40 pr-2"
         >
         <div

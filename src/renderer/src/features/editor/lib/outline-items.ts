@@ -85,14 +85,25 @@ function splitBlockTitleAndPreview(node: ProseMirrorNode, text: string): { title
   return { title: truncate(text, MAX_TITLE_CHARS), preview: "" };
 }
 
+/** 본문 첫 줄의 숨김 제목(글 제목과 같은 h1)이나 빈 제목을 거른다. */
+function isVisibleHeading(node: ProseMirrorNode, index: number, noteName: string): boolean {
+  if (node.type.name !== "heading") return false;
+  if (index === 0 && isTitleHeading(node.textContent, noteName)) return false;
+  return node.textContent.trim() !== "";
+}
+
+function resolveNodeElement(editor: Editor, pos: number): HTMLElement | null {
+  if (pos < 0 || pos >= editor.state.doc.content.size) return null;
+  const dom = editor.view.nodeDOM(pos);
+  return dom instanceof HTMLElement ? dom : null;
+}
+
 /** 글의 제목 목록(#, ##, …). 본문 첫 줄이 글 제목과 같은 숨김 h1이면 제외한다. */
 export function listEditorHeadings(editor: Editor, noteName: string): HeadingItem[] {
   const headings: HeadingItem[] = [];
   editor.state.doc.forEach((node, pos, index) => {
-    if (node.type.name !== "heading") return;
-    if (index === 0 && isTitleHeading(node.textContent, noteName)) return;
-    const text = node.textContent.trim();
-    if (text) headings.push({ level: Number(node.attrs["level"]), text, pos });
+    if (!isVisibleHeading(node, index, noteName)) return;
+    headings.push({ level: Number(node.attrs["level"]), text: node.textContent.trim(), pos });
   });
   return headings;
 }
@@ -111,9 +122,7 @@ export function listMinimapItems(editor: Editor, noteName: string): MinimapItem[
   const headingIndices: number[] = [];
   for (let i = 0; i < topBlocks.length; i++) {
     const { node, index } = topBlocks[i]!;
-    if (node.type.name !== "heading") continue;
-    if (index === 0 && isTitleHeading(node.textContent, noteName)) continue;
-    if (node.textContent.trim()) headingIndices.push(i);
+    if (isVisibleHeading(node, index, noteName)) headingIndices.push(i);
   }
 
   if (headingIndices.length > 0) {
@@ -171,11 +180,9 @@ export function findActivePosInView(
   threshold = IN_VIEW_THRESHOLD_PX,
 ): number | null {
   const top = scroller?.getBoundingClientRect().top ?? 0;
-  const docSize = editor.state.doc.content.size;
   let current: number | null = null;
   for (const item of items) {
-    if (item.pos < 0 || item.pos >= docSize) continue;
-    const dom = editor.view.nodeDOM(item.pos) as HTMLElement | null;
+    const dom = resolveNodeElement(editor, item.pos);
     if (dom && dom.getBoundingClientRect().top - top <= threshold) current = item.pos;
   }
   return current;
@@ -200,8 +207,7 @@ export function focusEditorItem(editor: Editor, pos: number, options?: { heading
     editor.chain().focus(undefined, { scrollIntoView: false }).setTextSelection(sel.from).run();
   }
 
-  const dom = editor.view.nodeDOM(pos) as HTMLElement | null;
-  dom?.scrollIntoView({ block: "start", behavior: "smooth" });
+  resolveNodeElement(editor, pos)?.scrollIntoView({ block: "start", behavior: "smooth" });
   return true;
 }
 
@@ -210,9 +216,8 @@ export function computeTickRatios(editor: Editor, items: readonly { pos: number 
   if (items.length === 0) return [];
   const scrollerRect = scroller.getBoundingClientRect();
   const totalHeight = Math.max(scroller.scrollHeight, scroller.clientHeight, 1);
-  const docSize = editor.state.doc.content.size;
   return items.map((item, index) => {
-    const dom = item.pos >= 0 && item.pos < docSize ? (editor.view.nodeDOM(item.pos) as HTMLElement | null) : null;
+    const dom = resolveNodeElement(editor, item.pos);
     if (!dom) return items.length === 1 ? 0 : index / (items.length - 1);
     const docY = dom.getBoundingClientRect().top - scrollerRect.top + scroller.scrollTop;
     return Math.min(1, Math.max(0, docY / totalHeight));
