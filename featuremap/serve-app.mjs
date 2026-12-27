@@ -10,6 +10,7 @@ import path from "node:path";
 
 import { _electron as electron } from "playwright-core";
 
+import { e2eLaunchEnv } from "../e2e/helpers.mjs";
 import { FILES, HYEOPJAE, MANUSCRIPTS } from "../scripts/demo-content.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -165,8 +166,8 @@ export async function serveApp({ port = 0 } = {}) {
 
   const app = await electron.launch({
     executablePath: createRequire(import.meta.url)("electron"),
-    args: ["-r", path.join(import.meta.dirname, "hide-window.cjs"), ROOT, "--lang=ko-KR", `--user-data-dir=${userData}`],
-    env: { ...process.env, ELECTRON_RENDERER_URL: `${url}/__host`, HANDY_WRITER_CLAUDE_PATH: path.join(ROOT, "e2e/fake-claude.mjs") },
+    args: [ROOT, "--lang=ko-KR", `--user-data-dir=${userData}`],
+    env: e2eLaunchEnv({ ELECTRON_RENDERER_URL: `${url}/__host`, HANDY_WRITER_CLAUDE_PATH: path.join(ROOT, "e2e/fake-claude.mjs") }),
   });
   host = await app.firstWindow();
   await host.waitForFunction(() => window.api !== undefined);

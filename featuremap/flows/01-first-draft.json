@@ -93,7 +93,7 @@
       "views": {
         "mac": {
           "image": "shots/blocks.webp",
-          "checkedAt": "2026-12-28"
+          "checkedAt": "2026-12-27"
         }
       }
     },
@@ -125,7 +125,7 @@
       "views": {
         "mac": {
           "image": "shots/spell.webp",
-          "checkedAt": "2026-12-28"
+          "checkedAt": "2026-12-27"
         }
       }
     },
@@ -188,7 +188,7 @@
       "views": {
         "mac": {
           "image": "shots/export.webp",
-          "checkedAt": "2026-12-28"
+          "checkedAt": "2026-12-27"
         }
       }
     }

@@ -11,11 +11,11 @@
     {
       "card": "write",
       "title": "첫 문단에 이어 쓰기",
-      "startsAt": 0.03,
-      "endsAt": 4.878,
+      "startsAt": 0.034,
+      "endsAt": 4.949,
       "action": {
         "type": "click",
-        "at": 1.369,
+        "at": 1.372,
         "x": 0.475,
         "y": 0.2656
       }
@@ -23,11 +23,11 @@
     {
       "card": "write",
       "title": "맞춤법 탭 열기",
-      "startsAt": 4.882,
-      "endsAt": 6.593,
+      "startsAt": 4.955,
+      "endsAt": 6.663,
       "action": {
         "type": "click",
-        "at": 6.207,
+        "at": 6.275,
         "x": 0.9688,
         "y": 0.0256
       }
@@ -35,11 +35,11 @@
     {
       "card": "spell",
       "title": "몇일을 며칠로 고치기",
-      "startsAt": 7.125,
-      "endsAt": 10.614,
+      "startsAt": 7.186,
+      "endsAt": 10.648,
       "action": {
         "type": "click",
-        "at": 8.465,
+        "at": 8.51,
         "x": 0.7887,
         "y": 0.2585
       }
@@ -47,11 +47,11 @@
     {
       "card": "spell",
       "title": "변경 기록 열기",
-      "startsAt": 10.618,
-      "endsAt": 13.517,
+      "startsAt": 10.651,
+      "endsAt": 13.577,
       "action": {
         "type": "click",
-        "at": 11.939,
+        "at": 11.989,
         "x": 0.6336,
         "y": 0.9805
       }
@@ -59,11 +59,11 @@
     {
       "card": "history",
       "title": "지난 버전으로 넘기기",
-      "startsAt": 14.031,
-      "endsAt": 17.497,
+      "startsAt": 14.099,
+      "endsAt": 17.561,
       "action": {
         "type": "click",
-        "at": 15.362,
+        "at": 15.439,
         "x": 0.0281,
         "y": 0.4884
       }
@@ -71,11 +71,11 @@
     {
       "card": "history",
       "title": "기록 닫기",
-      "startsAt": 17.501,
-      "endsAt": 19.209,
+      "startsAt": 17.565,
+      "endsAt": 19.285,
       "action": {
         "type": "click",
-        "at": 18.827,
+        "at": 18.892,
         "x": 0.9734,
         "y": 0.0317
       }
@@ -83,11 +83,11 @@
     {
       "card": "export",
       "title": "내보내기 누르기",
-      "startsAt": 19.717,
-      "endsAt": 21.957,
+      "startsAt": 19.808,
+      "endsAt": 22.037,
       "action": {
         "type": "click",
-        "at": 21.042,
+        "at": 21.123,
         "x": 0.6767,
         "y": 0.9805
       }
@@ -95,11 +95,11 @@
     {
       "card": "export",
       "title": "PDF 고르기",
-      "startsAt": 21.959,
-      "endsAt": 26.297,
+      "startsAt": 22.04,
+      "endsAt": 26.378,
       "action": {
         "type": "click",
-        "at": 23.273,
+        "at": 23.356,
         "x": 0.6226,
         "y": 0.8439
       }

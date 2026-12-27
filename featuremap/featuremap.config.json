@@ -4,7 +4,7 @@
     "name": "Handy Writer",
     "lang": "ko",
     "frame": "desktop",
-    "currentVersion": "0.1.45",
+    "currentVersion": "0.1.46",
     "columns": [
       {
         "key": "mac",
@@ -21,9 +21,9 @@
   },
   "versions": [
     {
-      "version": "0.1.45",
-      "releasedAt": "2026-12-23",
-      "title": "타자기 조명 모드와 목차 카드"
+      "version": "0.1.46",
+      "releasedAt": "2026-12-28",
+      "title": "오른쪽 눈금 미니맵"
     }
   ]
 }
