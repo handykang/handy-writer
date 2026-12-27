@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const FEATUREMAP_COMMIT = "06b8bf2be7cab20b57086b058bdc08b1cccc5ad3";
+const FEATUREMAP_COMMIT = "3bbfaf8696d4991ce3e12edb156de4343506b526";
 const FEATUREMAP_REPOSITORY = "https://github.com/handykang/featuremap.git";
 
 const MAP = import.meta.dirname;
