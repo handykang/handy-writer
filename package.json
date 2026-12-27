@@ -67,7 +67,8 @@
     "test:e2e:tab-preview": "node e2e/tab-preview.e2e.mjs",
     "test:e2e:scroll-peek": "node e2e/scroll-peek.e2e.mjs",
     "test:e2e:outline-hover": "node e2e/outline-hover.e2e.mjs",
-    "test:e2e:read-aloud": "node e2e/read-aloud.e2e.mjs"
+    "test:e2e:read-aloud": "node e2e/read-aloud.e2e.mjs",
+    "test:e2e:headless-window": "node e2e/headless-window.e2e.mjs"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",

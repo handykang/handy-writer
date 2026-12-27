@@ -53,6 +53,11 @@ export function compositionSteps(syllable) {
   return steps;
 }
 
+/** E2E 실행 환경변수. 기본으로 창을 숨기고, HANDY_WRITER_E2E_SHOW=1이면 창을 띄워 디버깅한다. */
+export function e2eLaunchEnv(extraEnv = {}) {
+  return { ...process.env, HANDY_WRITER_E2E: "1", ...extraEnv };
+}
+
 /** 작업 폴더와 사용자 데이터 폴더를 만들고 앱을 띄운다. `files`는 { 상대경로: 내용 } */
 export async function launchApp({ files = {}, open, env: extraEnv = {}, onboarding = false, setup, legacyDefaults = false } = {}) {
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), "hw-ws-"));
@@ -71,7 +76,7 @@ export async function launchApp({ files = {}, open, env: extraEnv = {}, onboardi
   const app = await electron.launch({
     executablePath: electronPath,
     args: [ROOT, "--no-sandbox", "--disable-gpu", "--lang=ko-KR", `--user-data-dir=${ud}`],
-    env: { ...process.env, HANDY_WRITER_CLAUDE_PATH: path.join(ROOT, "e2e", "fake-claude.mjs"), FAKE_CLAUDE_LOG: aiLog, ...extraEnv },
+    env: e2eLaunchEnv({ HANDY_WRITER_CLAUDE_PATH: path.join(ROOT, "e2e", "fake-claude.mjs"), FAKE_CLAUDE_LOG: aiLog, ...extraEnv }),
   });
   const page = await app.firstWindow();
   const logs = [];
