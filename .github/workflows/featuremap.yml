@@ -1,0 +1,20 @@
+name: featuremap
+
+# paths 조건을 넣으면 되돌린 변경을 알아채지 못해 댓글이 옛 내용으로 남는다
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: featuremap-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: handykang/featuremap/actions/pr-comment@c4a4ac4b284e376f1447c0238519214c7fef5f92
+        with:
+          path: featuremap
