@@ -163,7 +163,7 @@
     {
       "id": "export",
       "title": "내보내기",
-      "subtitle": "PDF, Word, HTML, 마크다운",
+      "subtitle": "PDF, Word, HTML, 마크다운 (자동 댓글 시험 문구)",
       "keywords": [
         "PDF",
         "Word",
