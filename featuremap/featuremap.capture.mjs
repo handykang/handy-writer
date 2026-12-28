@@ -40,23 +40,11 @@ const inNote = (steps, note) => ({
 
 const pauseToLook = (page) => page.waitForTimeout(1200);
 
-/** record 의 `type` 은 글 전체를 지우고 쓰기 때문에, 문단을 누른 다음 직접 이어 쓴다. */
-async function continueParagraph(page, sentence) {
-  // 누른 직후에는 커서가 아직 자리 잡지 않아, 문단 끝으로 옮긴 것이 무시될 때가 있다.
-  await page.waitForTimeout(POPUP_MS);
-  await page.keyboard.press(process.platform === "darwin" ? "Alt+ArrowDown" : "End");
-  await page.keyboard.type(` ${sentence}`, { delay: 90 });
-}
-
-async function writeWithTypo(page) {
-  await continueParagraph(page, "몇일 더 머물고 싶었다.");
-  await pauseToLook(page);
-}
-
 /** @type {import('@featuremap/cli').CaptureConfig} */
 export default {
   viewport: { width: 1280, height: 820 },
   deviceScaleFactor: 1.5,
+  concurrency: 1,
   now: "2026-10-19T09:00:00+09:00",
   beforeOpen: async (step) => {
     await resetNotes(step);
@@ -104,7 +92,10 @@ export default {
     }),
     git: inNote(async (page) => {
       await page.locator(".note-prose p").first().click();
-      await continueParagraph(page, "내일은 비양도에 들어가 보기로 했다.");
+      // 누른 직후에는 커서가 아직 자리 잡지 않아, 문단 끝으로 옮긴 것이 무시될 때가 있다.
+      await page.waitForTimeout(POPUP_MS);
+      await page.keyboard.press(process.platform === "darwin" ? "Alt+ArrowDown" : "End");
+      await page.keyboard.type(" 내일은 비양도에 들어가 보기로 했다.", { delay: 90 });
       await page.waitForTimeout(2500);
       await button(page, "Git 상태").click();
       await page.waitForTimeout(1500);
@@ -141,7 +132,7 @@ export default {
       beforeOpen: openNote(),
       afterOpen: waitForNote,
       steps: [
-        { card: "write", title: "첫 문단에 이어 쓰기", click: (page) => page.locator(".note-prose p").first(), after: writeWithTypo },
+        { card: "write", title: "글 끝에 이어 쓰기", type: (page) => page.locator(".note-prose p").last(), value: "몇일 더 머물고 싶었다.", append: true, after: pauseToLook },
         { card: "write", title: "맞춤법 탭 열기", click: (page) => panelTab(page, /맞춤법/) },
         { card: "spell", title: "몇일을 며칠로 고치기", click: (page) => button(page, "고치기").first(), after: pauseToLook },
         { card: "spell", title: "변경 기록 열기", click: (page) => button(page, "기록"), after: pauseToLook },

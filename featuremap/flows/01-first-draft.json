@@ -21,7 +21,7 @@
           "writer"
         ],
         "when": "작업 폴더를 고르고 처음 들어왔을 때",
-        "where": "앱을 처음 열면 바로 보여요",
+        "where": "처음에는 저절로 열려요. 다시 보려면 설정의 도움말에서 시작 안내 다시 보기를 눌러요.",
         "what": "쓰기, 찾기, 다듬기, 저장 방법을 네 장으로 훑어봐요.",
         "why": "자주 쓰는 기능을 먼저 알고 시작할 수 있어요.",
         "how": "다음을 누르거나 → 키로 넘기고, 닫으면 다시 뜨지 않아요.",
@@ -32,6 +32,11 @@
           "image": "shots/welcome.webp",
           "checkedAt": "2026-12-27"
         }
+      },
+      "agent": {
+        "codeRefs": [
+          "src/renderer/src/widgets/app-shell/ui/onboarding-dialog.tsx"
+        ]
       }
     },
     {
@@ -51,8 +56,8 @@
         "who": [
           "writer"
         ],
-        "when": "글 목록에서 글을 골랐을 때",
-        "where": "왼쪽 글 목록",
+        "when": "쓰던 글을 이어 쓰거나 새 글을 시작할 때",
+        "where": "왼쪽 글 목록에서 글을 누르거나, + 버튼으로 새 글을 만들어요.",
         "what": "글을 쓰고, 탭으로 여러 글을 오가고, 태그와 연결된 글을 봐요.",
         "why": "폴더 안의 마크다운 파일을 그대로 열어서 따로 옮길 것이 없어요.",
         "how": "쓰는 대로 저장돼요. 제목, 목록, 이미지, 각주가 보이는 그대로 나와요.",
@@ -63,6 +68,27 @@
           "image": "shots/write.webp",
           "checkedAt": "2026-12-27"
         }
+      },
+      "agent": {
+        "codeRefs": [
+          "src/renderer/src/widgets/app-shell/ui/app-shell.tsx",
+          "src/renderer/src/widgets/app-shell/ui/editor-area.tsx",
+          "src/renderer/src/widgets/app-shell/ui/right-panel.tsx",
+          "src/renderer/src/features/note-list",
+          "src/renderer/src/features/note-tabs",
+          "src/renderer/src/features/note-links",
+          "src/renderer/src/features/outline",
+          "src/renderer/src/features/tag-browser",
+          "src/renderer/src/features/writing-stats",
+          "src/renderer/src/features/editor/ui/note-*.tsx",
+          "src/renderer/src/features/editor/ui/scroll-peek*.tsx",
+          "src/renderer/src/features/editor/ui/text-count.tsx",
+          "src/renderer/src/features/editor/ui/page-breaks.tsx",
+          "src/renderer/src/features/editor/ui/editor-width-handles.tsx",
+          "src/renderer/src/features/editor/lib/create-extensions.ts",
+          "src/renderer/src/features/editor/lib/outline-items.ts",
+          "src/renderer/src/app/index.css"
+        ]
       }
     },
     {
@@ -83,8 +109,8 @@
         "who": [
           "writer"
         ],
-        "when": "빈 줄에서 / 를 눌렀을 때",
-        "where": "글을 쓰는 자리",
+        "when": "글 사이에 표나 제목, 할 일을 넣고 싶을 때",
+        "where": "글을 쓰는 자리에서 / 를 눌러요.",
         "what": "제목, 목록, 할 일, 표, 코드, 콜아웃, 각주를 골라 넣어요.",
         "why": "마크다운 기호를 외우지 않아도 돼요.",
         "how": "이름을 이어 치면 목록이 줄어들고, Enter 로 넣어요.",
@@ -95,6 +121,14 @@
           "image": "shots/blocks.webp",
           "checkedAt": "2026-12-27"
         }
+      },
+      "agent": {
+        "codeRefs": [
+          "src/renderer/src/features/editor/lib/slash-command.tsx",
+          "src/renderer/src/features/editor/lib/suggestion-render.tsx",
+          "src/renderer/src/features/editor/lib/fuzzy-rank.ts",
+          "src/renderer/src/features/editor/ui/suggestion-list.tsx"
+        ]
       }
     },
     {
@@ -115,8 +149,8 @@
         "who": [
           "writer"
         ],
-        "when": "오른쪽 맞춤법 탭을 눌렀을 때",
-        "where": "오른쪽 맞춤법 탭",
+        "when": "한국어 화면에서 글을 다듬을 때",
+        "where": "오른쪽 맞춤법 탭을 눌러요.",
         "what": "틀린 맞춤법, 겹말, 번역투, 너무 긴 문장, 섞어 쓴 표기를 하나씩 고치거나 건너뛰어요.",
         "why": "글을 다른 곳에 복사해 검사하지 않아도 돼요.",
         "how": "본문에는 밑줄로 보이고, 밑줄에 마우스를 올려도 고칠 수 있어요.",
@@ -127,6 +161,19 @@
           "image": "shots/spell.webp",
           "checkedAt": "2026-12-27"
         }
+      },
+      "agent": {
+        "codeRefs": [
+          "src/renderer/src/features/editor/ui/spell-*.tsx",
+          "src/renderer/src/features/editor/lib/spell-check.ts",
+          "src/renderer/src/entities/note/model/use-spell-store.ts",
+          "src/renderer/src/widgets/app-shell/ui/right-panel.tsx",
+          "src/shared/spellcheck.ts",
+          "src/shared/style-lint.ts",
+          "src/shared/consistency.ts",
+          "src/shared/online-spell.ts",
+          "src/main/spell"
+        ]
       }
     },
     {
@@ -146,8 +193,8 @@
         "who": [
           "writer"
         ],
-        "when": "git 으로 관리하는 폴더에서 아래 막대의 기록이나 ⌘⇧H 를 눌렀을 때",
-        "where": "아래 막대의 기록, 또는 ⌘⇧H",
+        "when": "git 으로 관리하는 폴더의 글에서 예전 문장을 찾을 때",
+        "where": "아래 막대의 기록이나 ⌘⇧H 를 눌러요.",
         "what": "지운 말은 빨강, 쓴 말은 초록으로 보면서 지난 버전을 넘겨 봐요.",
         "why": "예전 문장이 더 나았을 때 그 버전으로 되돌릴 수 있어요.",
         "how": "← → 로 넘기거나 재생을 눌러 바뀐 과정을 차례로 봐요.",
@@ -158,6 +205,14 @@
           "image": "shots/history.webp",
           "checkedAt": "2026-12-28"
         }
+      },
+      "agent": {
+        "codeRefs": [
+          "src/renderer/src/features/history",
+          "src/renderer/src/shared/ui/diff-body.tsx",
+          "src/renderer/src/shared/lib/text-diff.ts",
+          "src/renderer/src/app/index.css"
+        ]
       }
     },
     {
@@ -178,8 +233,8 @@
         "who": [
           "writer"
         ],
-        "when": "아래 막대의 내보내기를 누르고 PDF 나 Word 를 골랐을 때",
-        "where": "아래 막대의 내보내기",
+        "when": "다 쓴 글을 다른 사람에게 보내거나 인쇄할 때",
+        "where": "아래 막대의 내보내기를 누르고 PDF 나 Word 를 골라요.",
         "what": "종이 크기, 글자 크기, 여백, 쪽 번호를 고르고 저장해요.",
         "why": "받는 사람이 Handy Writer 를 쓰지 않아도 읽을 수 있어요.",
         "how": "PDF 와 Word 는 쪽마다 어떻게 나오는지 미리 보고 저장해요.",
@@ -190,6 +245,17 @@
           "image": "shots/export.webp",
           "checkedAt": "2026-12-27"
         }
+      },
+      "agent": {
+        "codeRefs": [
+          "src/renderer/src/features/editor/ui/export-*.tsx",
+          "src/renderer/src/features/editor/lib/export-*.ts",
+          "src/renderer/src/features/editor/lib/page-estimate.ts",
+          "src/renderer/src/features/editor/lib/html-to-doc-model.ts",
+          "src/shared/export.ts",
+          "src/main/export.ts",
+          "src/main/docx.ts"
+        ]
       }
     }
   ],
