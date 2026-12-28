@@ -19,8 +19,8 @@
         "who": [
           "writer"
         ],
-        "when": "위쪽 막대의 집중 모드 버튼이나 ⌘⇧D 를 눌렀을 때",
-        "where": "위쪽 막대의 버튼, 또는 ⌘⇧D",
+        "when": "글 하나에만 집중하고 싶을 때",
+        "where": "위쪽 막대의 집중 모드 버튼이나 ⌘⇧D 를 눌러요.",
         "what": "사이드바와 패널을 숨기고 쓰는 문단만 진하게 봐요.",
         "why": "다른 글과 버튼에 눈이 가지 않아요.",
         "how": "쓰는 줄이 늘 화면 가운데에 머물러요. Esc 로 나가요.",
@@ -31,6 +31,14 @@
           "image": "shots/focus.webp",
           "checkedAt": "2026-12-27"
         }
+      },
+      "agent": {
+        "codeRefs": [
+          "src/renderer/src/features/editor/lib/focus-mode.ts",
+          "src/renderer/src/widgets/app-shell/ui/app-shell.tsx",
+          "src/renderer/src/features/editor/ui/note-editor.tsx",
+          "src/renderer/src/app/index.css"
+        ]
       }
     },
     {
@@ -49,8 +57,8 @@
         "who": [
           "writer"
         ],
-        "when": "위쪽 막대의 타자기 조명 버튼이나 ⌘⇧L 을 눌렀을 때",
-        "where": "위쪽 막대의 램프 버튼, 또는 ⌘⇧L",
+        "when": "타자기로 치는 느낌으로 쓰고 싶을 때",
+        "where": "위쪽 막대의 램프 버튼이나 ⌘⇧L 을 눌러요.",
         "what": "조명이 지금 쓰는 줄을 비추고, 그 줄은 늘 같은 높이에 있어요.",
         "why": "쓰는 줄이 늘 같은 높이에 있어서 눈이 덜 움직여요.",
         "how": "타자기 글꼴과 타자 소리를 켜고 끌 수 있어요. Esc 로 나가요.",
@@ -61,6 +69,16 @@
           "image": "shots/lamp.webp",
           "checkedAt": "2026-12-28"
         }
+      },
+      "agent": {
+        "codeRefs": [
+          "src/renderer/src/features/editor/lib/typewriter-lamp.ts",
+          "src/renderer/src/features/editor/ui/typewriter-lamp-overlay.tsx",
+          "src/renderer/src/widgets/app-shell/ui/app-shell.tsx",
+          "src/renderer/src/shared/lib/typewriter-sound.ts",
+          "src/renderer/src/shared/lib/sounds/typewriter.ts",
+          "src/renderer/src/app/index.css"
+        ]
       }
     },
     {
@@ -80,8 +98,8 @@
         "who": [
           "writer"
         ],
-        "when": "오른쪽 AI 탭을 눌렀을 때",
-        "where": "오른쪽 AI 탭",
+        "when": "쓴 글을 AI 에게 봐 달라고 할 때",
+        "where": "오른쪽 AI 탭을 눌러요.",
         "what": "교정, 다듬기, 퇴고를 부탁하고 바뀐 곳을 보고 골라서 적용해요. 퇴고는 고친 이유도 나와요.",
         "why": "글 전체가 한꺼번에 바뀌지 않아요.",
         "how": "Claude Code, Anthropic API 키, Ollama 같은 로컬 모델 가운데 골라요.",
@@ -92,6 +110,15 @@
           "image": "shots/ai.webp",
           "checkedAt": "2026-12-27"
         }
+      },
+      "agent": {
+        "codeRefs": [
+          "src/renderer/src/features/ai",
+          "src/renderer/src/features/templates/ui/template-list.tsx",
+          "src/renderer/src/widgets/app-shell/ui/right-panel.tsx",
+          "src/shared/ai.ts",
+          "src/main/ai"
+        ]
       }
     },
     {
@@ -111,8 +138,8 @@
         "who": [
           "writer"
         ],
-        "when": "⌘⇧P 로 명령을 열고 AI로 초안을 골랐을 때",
-        "where": "⌘⇧P 로 명령을 열고 AI로 초안",
+        "when": "무엇부터 쓸지 막막할 때",
+        "where": "오른쪽 AI 탭에서 기본정보로 목차·초안 만들기를 누르거나, ⌘⇧P 로 명령을 열고 AI로 초안 만들기를 골라요.",
         "what": "주제와 자료를 넣고 목차를 먼저 고친 다음 초안을 받아요.",
         "why": "빈 화면에서 시작하지 않아도 돼요.",
         "how": "유튜브 자막이나 프로젝트 폴더를 자료로 넣을 수 있어요.",
@@ -123,6 +150,13 @@
           "image": "shots/draft.webp",
           "checkedAt": "2026-12-27"
         }
+      },
+      "agent": {
+        "codeRefs": [
+          "src/renderer/src/features/draft",
+          "src/shared/draft.ts",
+          "src/shared/draft-sources.ts"
+        ]
       }
     },
     {
@@ -142,8 +176,8 @@
         "who": [
           "writer"
         ],
-        "when": "글 목록 위 가져오기 버튼을 눌렀을 때",
-        "where": "글 목록 위 가져오기 버튼",
+        "when": "블로그나 기사 글을 내 폴더에 모을 때",
+        "where": "글 목록 위 가져오기 버튼을 눌러요.",
         "what": "주소를 넣으면 본문만 뽑아서 새 글로 만들어요.",
         "why": "광고와 메뉴 없이 글만 내 폴더에 남아요.",
         "how": "원래 주소는 글 맨 아래에 남고, 유튜브는 설명과 자막을 가져와요.",
@@ -154,6 +188,14 @@
           "image": "shots/extract.webp",
           "checkedAt": "2026-12-27"
         }
+      },
+      "agent": {
+        "codeRefs": [
+          "src/renderer/src/features/editor/ui/extract-dialog.tsx",
+          "src/renderer/src/features/editor/lib/html-to-markdown.ts",
+          "src/shared/extract.ts",
+          "src/main/extract.ts"
+        ]
       }
     }
   ],

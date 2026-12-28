@@ -1,17 +1,22 @@
 // 화면 지도를 만들고 다시 찍는다. featuremap 은 npm 에 없어서 아래 커밋을 받아 빌드해 쓴다.
 //   node featuremap/map.mjs build              site/public/featuremap 에 정적 파일 만들기
-//   node featuremap/map.mjs capture [--card 이름]   화면 다시 찍기 (먼저 pnpm build)
+//   node featuremap/map.mjs capture [--affected | --card 이름]   화면 다시 찍기 (먼저 pnpm build)
 //   node featuremap/map.mjs record             흐름 재생 다시 녹화하기 (먼저 pnpm build)
+//   node featuremap/map.mjs affected           이 브랜치가 바꾼 화면 찾기
+//   node featuremap/map.mjs pr-table           바뀐 화면의 전후 표 만들기
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const FEATUREMAP_COMMIT = "3bbfaf8696d4991ce3e12edb156de4343506b526";
+const FEATUREMAP_COMMIT = "146fb05d1c9b8d46e03acd06c3afa09844b8376c";
 const FEATUREMAP_REPOSITORY = "https://github.com/handykang/featuremap.git";
 
 const MAP = import.meta.dirname;
 const SITE = path.resolve(MAP, "../site/public");
+// 소개 사이트(site/public/index.html)의 내려받기 단추와 같은 주소, 같은 색
+const DOWNLOAD_URL = "https://github.com/handykang/handy-writer/releases/latest";
+const ACCENT = "#4450e0";
 
 function installFeaturemap() {
   const folder = path.join(os.homedir(), ".cache/handy-writer/featuremap", FEATUREMAP_COMMIT);
@@ -30,44 +35,37 @@ function installFeaturemap() {
   return cli;
 }
 
-const cardsByFlow = () =>
-  fs
-    .readdirSync(path.join(MAP, "flows"))
-    .map((file) => JSON.parse(fs.readFileSync(path.join(MAP, "flows", file), "utf8")).cards.map(({ id }) => id));
+const flowIds = () =>
+  fs.readdirSync(path.join(MAP, "flows")).map((file) => JSON.parse(fs.readFileSync(path.join(MAP, "flows", file), "utf8")).id);
 
 const [command, ...options] = process.argv.slice(2);
 const cli = installFeaturemap();
 const featuremap = (...args) => execFileSync(process.execPath, [cli, ...args], { stdio: "inherit" });
 
 if (command === "build") {
-  const reader = ["--reader", "--home", "/", "--theme", "light", "--logo", path.join(SITE, "favicon.svg"), "--base", "/featuremap/"];
-  featuremap("build", MAP, "--out", path.join(SITE, "featuremap"), "--title", "Handy Writer 화면 지도", ...reader, ...options);
-  // 읽기 모드는 파비콘을 넣지 않는다.
-  const page = path.join(SITE, "featuremap/index.html");
-  fs.writeFileSync(page, fs.readFileSync(page, "utf8").replace("</title>", '</title>\n    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />'));
+  const reader = ["--reader", "--home", "/", "--theme", "light", "--logo", path.join(SITE, "favicon.svg"), "--accent", ACCENT];
+  const place = ["--out", path.join(SITE, "featuremap"), "--base", "/featuremap/", "--title", "Handy Writer 화면 지도"];
+  featuremap("build", MAP, ...place, ...reader, "--button", `내려받기=${DOWNLOAD_URL}`, ...options);
 } else if (command === "capture" || command === "record") {
   const { serveApp } = await import("./serve-app.mjs");
-  /** 앱 하나를 띄워 `turns` 를 차례로 돌린다. 모두 성공하면 true */
-  const runInApp = async (turns) => {
+  const runInApp = async (args) => {
     const app = await serveApp();
-    const run = (args) =>
-      new Promise((resolve, reject) => {
+    try {
+      return await new Promise((resolve, reject) => {
         spawn(process.execPath, [cli, command, MAP, "--base-url", app.url, ...args], { stdio: "inherit" }).on("exit", resolve).on("error", reject);
       });
-    let ok = true;
-    try {
-      for (const args of turns) ok = (await run(args)) === 0 && ok;
     } finally {
       await app.close();
     }
-    return ok;
   };
-  // capture 는 여러 카드를 동시에 여는데 앱의 작업 폴더는 하나라 글이 섞인다.
-  // 흐름마다 앱을 따로 띄우고, 한 흐름 안에서는 한 장씩 찍는다.
-  const turnsByApp = command === "capture" && options.length === 0 ? cardsByFlow().map((ids) => ids.map((id) => ["--card", id])) : [[options]];
-  const results = await Promise.all(turnsByApp.map(runInApp));
-  if (results.includes(false)) process.exitCode = 1;
+  // 앱 하나에는 작업 폴더가 하나라 한 장씩 찍는다(featuremap.capture.mjs 의 concurrency).
+  // 모두 찍을 때는 흐름마다 앱을 따로 띄워 나란히 찍는다.
+  const argsByApp = command === "capture" && options.length === 0 ? flowIds().map((id) => ["--flow", id]) : [options];
+  const exitCodes = await Promise.all(argsByApp.map(runInApp));
+  if (exitCodes.some((code) => code !== 0)) process.exitCode = 1;
+} else if (command === "affected" || command === "pr-table") {
+  featuremap(command, MAP, ...options);
 } else {
-  console.error("사용법: node featuremap/map.mjs build | capture | record");
+  console.error("사용법: node featuremap/map.mjs build | capture | record | affected | pr-table");
   process.exitCode = 1;
 }
