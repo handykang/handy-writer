@@ -1,4 +1,4 @@
-import type { AiEvent, AiLoginEvent, AiLoginKind, AiStatus, AiTask } from "@shared/ai";
+import type { AiEvent, AiLoginEvent, AiLoginKind, AiSettings, AiSettingsInput, AiStatus, AiTask, ReviseProgressSnapshot } from "@shared/ai";
 import { extractContinuation, parseRevision } from "@shared/ai-prompt";
 import { readNoteReviseRules } from "@shared/note-revise-rules";
 import { mergeRanges, parseParts, partsText, spliceParts, stripPartTags, type TextRange } from "@shared/revise-parts";
@@ -41,6 +41,10 @@ interface RunState {
   notePath: string | null;
   /** 도구를 쓰는 동안의 상태 문구 (예: 웹 검색 중…) */
   status: string;
+  /** Claude CLI thinking_delta에서 뽑은 최근 한 줄 요약 */
+  thinking: string;
+  /** 2패스 하이브리드 퇴고 진행 스냅샷 (단일 호출이면 null) */
+  twoPass: ReviseProgressSnapshot | null;
   /** 요청할 때의 추가 요청 (기록에 남긴다) */
   instruction: string;
   /** 받은 글 그대로 (이어쓰기는 <continuation>, 퇴고는 <revised> 안만 output으로 보여 준다) */
@@ -55,7 +59,7 @@ interface RunState {
   startedAt: number;
 }
 
-const IDLE_RUN: RunState = { id: null, task: null, phase: "idle", output: "", error: "", context: null, notePath: null, status: "", instruction: "", raw: "", notes: [], suggestions: [], ranges: null, startedAt: 0 };
+const IDLE_RUN: RunState = { id: null, task: null, phase: "idle", output: "", error: "", context: null, notePath: null, status: "", thinking: "", twoPass: null, instruction: "", raw: "", notes: [], suggestions: [], ranges: null, startedAt: 0 };
 
 /** 앱 안에서 하는 Claude Code 로그인 */
 interface LoginState {
@@ -70,6 +74,9 @@ const IDLE_LOGIN: LoginState = { phase: "idle", kind: null, url: "", message: ""
 
 interface AiState {
   status: AiStatus | null;
+  settings: AiSettings | null;
+  loadSettings: () => Promise<void>;
+  saveSettings: (input: AiSettingsInput) => Promise<AiSettings>;
   login: LoginState;
   startLogin: (kind: AiLoginKind) => Promise<void>;
   cancelLogin: () => Promise<void>;
@@ -122,7 +129,23 @@ export function tidyOutput(text: string) {
 
 export const useAiStore = create<AiState>((set, get) => ({
   status: null,
+  settings: null,
   login: IDLE_LOGIN,
+
+  loadSettings: async () => {
+    try {
+      set({ settings: await api.ai.getSettings() });
+    } catch {
+      // ignore
+    }
+  },
+
+  saveSettings: async (input) => {
+    const saved = await api.ai.setSettings(input);
+    set({ settings: saved });
+    await get().refreshStatus();
+    return saved;
+  },
 
   startLogin: async (kind) => {
     if (get().login.phase === "running") return;
@@ -236,7 +259,7 @@ export const useAiStore = create<AiState>((set, get) => ({
 
     const id = crypto.randomUUID();
     set({
-      run: { id, task, phase: "running", output: "", error: "", context, notePath: useWorkspaceStore.getState().activePath, status: "", instruction, raw: "", notes: [], suggestions: [], ranges, startedAt: Date.now() },
+      run: { id, task, phase: "running", output: "", error: "", context, notePath: useWorkspaceStore.getState().activePath, status: "", thinking: "", twoPass: null, instruction, raw: "", notes: [], suggestions: [], ranges, startedAt: Date.now() },
     });
 
     try {
@@ -250,8 +273,15 @@ export const useAiStore = create<AiState>((set, get) => ({
         before: context.before,
         after: context.after,
         instruction,
-        // 이 글에만 적용하는 퇴고 룰 (글 속성 revise_rules)
-        ...(task === "revise" ? { noteReviseRules: readNoteReviseRules(bridge.getFrontmatter()), partial: !!ranges } : {}),
+        // 이 글에만 적용하는 퇴고 룰 (글 속성 revise_rules) + 2패스 분할용 원문/범위
+        ...(task === "revise"
+          ? {
+              noteReviseRules: readNoteReviseRules(bridge.getFrontmatter()),
+              partial: !!ranges,
+              reviseMarkdown: context.text,
+              ...(ranges ? { reviseRanges: ranges } : {}),
+            }
+          : {}),
         templatePrompt: "",
         web: false,
         groundedOnly: false,
@@ -300,12 +330,16 @@ function handleEvent(event: AiEvent) {
     useAiStore.setState({ run: { ...run, raw, output } });
   } else if (event.type === "status") {
     useAiStore.setState({ run: { ...run, status: event.text } });
+  } else if (event.type === "thinking") {
+    useAiStore.setState({ run: { ...run, thinking: event.text } });
+  } else if (event.type === "revise_progress") {
+    useAiStore.setState({ run: { ...run, twoPass: event.progress } });
   } else if (event.type === "reset") {
     useAiStore.setState({ run: { ...run, output: "", raw: "", notes: [], suggestions: [] } });
   } else if (event.type === "done") {
     const revision = run.task === "revise" ? parseRevision(event.text) : null;
-    // 고른 부분만 퇴고했으면 고친 부분들을 원문 자리에 끼워 글 전체로 만든다.
-    if (revision && run.ranges && run.context) {
+    // 고른 부분만 퇴고했으면 고친 부분들을 원문 자리에 끼워 글 전체로 만든다 (2패스에서는 이미 끼워 넣은 결과다).
+    if (revision && run.ranges && run.context && !event.spliced) {
       const parts = parseParts(revision.revised, run.ranges.length);
       if (!parts) {
         useAiStore.setState({ run: { ...run, phase: "error", error: t("고른 부분마다 고친 글을 나눠 받지 못했어요. 다시 해 보거나 범위를 줄여 주세요.") } });
@@ -325,7 +359,7 @@ function handleEvent(event: AiEvent) {
     });
     useAiStore.setState({ history: next });
     saveHistory(historyRoot, next);
-  } else {
+  } else if (event.type === "error") {
     useAiStore.setState({ run: { ...run, phase: "error", error: event.message } });
   }
 }

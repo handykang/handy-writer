@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { mergeRanges, parseParts, partsText, reviseProgress, spliceParts, splitSections, stripPartTags } from "./revise-parts";
+import { buildOutlineSummary, mergeRanges, offsetToLine, parseParts, partsText, planTwoPassChunks, rangeLineBounds, reviseProgress, spliceParts, splitSections, stripPartTags } from "./revise-parts";
 
 const DOC = "들어가는 말이다.\n\n## 첫째\n첫 문단.\n\n```\n# 코드 속 샵\n```\n\n### 첫째-하나\n작은 절.\n\n## 둘째\n둘째 문단.\n";
 
@@ -51,5 +51,47 @@ describe("reviseProgress", () => {
     expect(reviseProgress(`<revised>\n${"가".repeat(400)}`, 100).percent).toBe(99);
     expect(reviseProgress("<revised>\n가</revised>\n<notes>\n- 가 → 나 / 이유\n- 다", 100)).toMatchObject({ stage: "notes", notes: 2 });
     expect(reviseProgress("<revised>\n가</revised>\n<notes>\n- 가 → 나 / 이유\n</notes>\n<suggestions>\n", 100)).toMatchObject({ stage: "suggestions", notes: 1 });
+  });
+});
+
+describe("planTwoPassChunks", () => {
+  const longPara = (label: string, n = 420) => `${label} ${"가나다라마바사아자차카타파하 ".repeat(Math.ceil(n / 15)).slice(0, n)}`;
+
+  it("짧은 글이나 섹션이 1개뿐인 글은 null을 돌려주어 단일 호출을 유지한다", () => {
+    expect(planTwoPassChunks(DOC)).toBeNull();
+    expect(planTwoPassChunks(`## 유일한 절\n\n${longPara("내용", 1200)}`)).toBeNull();
+  });
+
+  it("섹션이 여러 개인 긴 글은 정확한 원문 줄 범위와 함께 청크로 나눈다", () => {
+    const md = `## 첫째\n\n${longPara("하나", 450)}\n\n## 둘째\n\n${longPara("둘", 450)}\n\n## 셋째\n\n${longPara("셋", 450)}\n`;
+    const chunks = planTwoPassChunks(md);
+    expect(chunks).not.toBeNull();
+    expect(chunks).toHaveLength(3);
+    expect(chunks!.map((c) => [c.title, c.startLine, c.endLine])).toEqual([
+      ["첫째", 1, 3],
+      ["둘째", 5, 7],
+      ["셋째", 9, 11],
+    ]);
+    expect(offsetToLine(md, chunks![1]!.start)).toBe(5);
+    expect(rangeLineBounds(md, chunks![2]!.start, chunks![2]!.end)).toEqual({ startLine: 9, endLine: 11 });
+    expect(buildOutlineSummary(md, chunks!, 1)).toContain("## 둘째 (L5–L7)  ← 현재 퇴고 구간");
+  });
+
+  it("짧은 이웃 섹션은 하나로 묶어 기준 길이를 채우고, 최소 2개 청크는 유지한다", () => {
+    const md = `## 도입\n\n${longPara("도입", 200)}\n\n### 배경\n\n${longPara("배경", 200)}\n\n## 본론\n\n${longPara("본론", 500)}\n\n## 결론\n\n${longPara("결론", 500)}\n`;
+    const chunks = planTwoPassChunks(md);
+    expect(chunks).not.toBeNull();
+    expect(chunks!.map((c) => c.title)).toEqual(["도입 · 배경", "본론", "결론"]);
+  });
+
+  it("부분 퇴고 범위에서는 선택하지 않은 구간을 건너뛰어 합치지 않는다", () => {
+    const md = `## 첫째\n\n${longPara("하나", 450)}\n\n## 둘째\n\n${longPara("둘", 450)}\n\n## 셋째\n\n${longPara("셋", 450)}\n`;
+    const sections = splitSections(md);
+    const picked = mergeRanges(md, [sections[0]!, sections[2]!]);
+    const chunks = planTwoPassChunks(md, picked, { minTotalChars: 200, minChunkChars: 1000 });
+    expect(chunks).not.toBeNull();
+    expect(chunks).toHaveLength(2);
+    expect(chunks!.map((c) => c.title)).toEqual(["첫째", "셋째"]);
+    expect(chunks![1]!.startLine).toBe(9);
   });
 });

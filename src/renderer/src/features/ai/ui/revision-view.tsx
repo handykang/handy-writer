@@ -1,4 +1,4 @@
-import { ArrowRight, Check, CircleCheck, Circle, Copy, CopyPlus, Lightbulb, ListChecks, ListTree, Loader2, ScanText, Square, X } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Circle, CircleCheck, Copy, CopyPlus, Lightbulb, ListChecks, ListTree, Loader2, ScanText, Sparkles, Square, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -9,8 +9,9 @@ import { diffVersions } from "@/shared/lib/text-diff";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 
+import { CLAUDE_CLI_MODEL_PRESETS, type ReviseProgressSnapshot, type ReviseSectionStatus } from "@shared/ai";
 import { parseRevisionNote, type RevisionNote } from "@shared/ai-prompt";
-import { reviseProgress, splitSections, type TextRange, type TextSection } from "@shared/revise-parts";
+import { rangeLineBounds, reviseProgress, splitSections, type TextRange, type TextSection } from "@shared/revise-parts";
 
 import { changeCount, changeWithContext, composeRevision, linkNotesToChanges, revisionPieces, type RevisionPiece } from "../model/revision-chunks";
 import { compareToc } from "../model/revision-toc";
@@ -26,9 +27,14 @@ const REVIEW_TASKS: readonly string[] = ["revise", "proofread", "polish"];
 export function RevisionView() {
   const t = useT();
   const run = useAiStore((s) => s.run);
+  const settings = useAiStore((s) => s.settings);
+  const loadSettings = useAiStore((s) => s.loadSettings);
   const activePath = useWorkspaceStore((s) => s.activePath);
   const [collapse, setCollapse] = useState(false);
   const shown = !!run.task && REVIEW_TASKS.includes(run.task) && run.phase !== "idle" && !!run.context && run.notePath === activePath;
+  useEffect(() => {
+    if (shown && !settings) void loadSettings();
+  }, [shown, settings, loadSettings]);
   const done = run.phase === "done";
   const setup = run.phase === "setup";
   // 퇴고할 부분 고르기: 제목마다 나눈 칸 (처음엔 모두 고름)
@@ -424,12 +430,16 @@ function SectionPicker({ text, sections, picked, setPicked, extra, setExtra }: {
         {sections.map((section, i) => {
           const on = picked.has(i);
           const length = text.slice(section.start, section.end).length;
+          const { startLine, endLine } = rangeLineBounds(text, section.start, section.end);
           return (
             <li key={section.start}>
               <label className={cn("flex cursor-pointer items-start gap-2.5 px-3 py-2 hover:bg-accent/50", !on && "opacity-55")} style={{ paddingLeft: 12 + Math.max(0, section.level - 1) * 16 }}>
                 <input type="checkbox" className="mt-1" checked={on} onChange={() => toggle(i)} aria-label={t("{title} 퇴고하기", { title: section.title || t("제목 앞 글") })} />
                 <span className="min-w-0 flex-1">
-                  <span className={cn("block truncate text-sm", section.level > 0 ? "font-medium" : "text-muted-foreground italic")}>{section.title || t("제목 앞 글")}</span>
+                  <span className="flex items-center gap-1.5">
+                    <span className={cn("truncate text-sm", section.level > 0 ? "font-medium" : "text-muted-foreground italic")}>{section.title || t("제목 앞 글")}</span>
+                    <span className="shrink-0 rounded bg-muted px-1 py-0.5 font-mono text-[10px] text-muted-foreground tabular-nums">L{startLine}–L{endLine}</span>
+                  </span>
                   {section.preview && <span className="block truncate text-xs text-muted-foreground">{section.preview}</span>}
                 </span>
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{charCount(length, t)}</span>
@@ -454,6 +464,63 @@ function SectionPicker({ text, sections, picked, setPicked, extra, setExtra }: {
   );
 }
 
+const CLAUDE_QUICK_LABEL: Record<(typeof CLAUDE_CLI_MODEL_PRESETS)[number], string> = {
+  "": "CLI 기본값",
+  sonnet: "Sonnet (균형)",
+  opus: "Opus (고품질)",
+  haiku: "Haiku (빠름)",
+};
+
+/** 퇴고 시작 전 현재 모델을 보여 주고, Claude CLI 연결이면 바로 전환한다. */
+function QuickModelSwitch() {
+  const t = useT();
+  const settings = useAiStore((s) => s.settings);
+  const saveSettings = useAiStore((s) => s.saveSettings);
+  const [busy, setBusy] = useState(false);
+  if (!settings) return null;
+  if (settings.provider !== "claude-cli") {
+    const active = settings.provider === "anthropic" ? settings.anthropicModel : settings.openaiModel;
+    return active ? (
+      <span className="self-center rounded-md border bg-muted/40 px-2 py-1 text-xs text-muted-foreground" title={t("현재 AI 모델")}>
+        {active}
+      </span>
+    ) : null;
+  }
+  const hasCustom = settings.claudeModel !== "" && !(CLAUDE_CLI_MODEL_PRESETS as readonly string[]).includes(settings.claudeModel);
+  const change = async (model: string) => {
+    setBusy(true);
+    try {
+      await saveSettings({
+        provider: settings.provider,
+        claudeModel: model,
+        anthropicModel: settings.anthropicModel,
+        openaiBaseUrl: settings.openaiBaseUrl,
+        openaiModel: settings.openaiModel,
+      });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <select
+      aria-label={t("퇴고 모델")}
+      disabled={busy}
+      value={settings.claudeModel}
+      onChange={(event) => void change(event.target.value)}
+      className="h-8 rounded-md border bg-background px-2 text-xs text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+    >
+      {CLAUDE_CLI_MODEL_PRESETS.map((preset) => (
+        <option key={preset || "default"} value={preset}>
+          {t(CLAUDE_QUICK_LABEL[preset])}
+        </option>
+      ))}
+      {hasCustom && <option value={settings.claudeModel}>{settings.claudeModel}</option>}
+    </select>
+  );
+}
+
 function SetupActions({ text, sections, picked, extra, onCancel }: { text: string; sections: TextSection[]; picked: Set<number>; extra: string; onCancel: () => void }) {
   const t = useT();
   const all = picked.size === sections.length;
@@ -462,6 +529,7 @@ function SetupActions({ text, sections, picked, extra, onCancel }: { text: strin
   const start = () => void useAiStore.getState().start("revise", { ranges: all ? undefined : ranges, instruction: extra });
   return (
     <>
+      <QuickModelSwitch />
       <span className="self-center text-xs text-muted-foreground tabular-nums">{all ? t("글 전체") : t("{count}곳", { count: picked.size })} · {charCount(length, t)}</span>
       <Button size="sm" variant="outline" onClick={onCancel}>{t("취소")}</Button>
       <Button size="sm" data-revise-start disabled={picked.size === 0} onClick={start} title={t("퇴고 시작 (⌘/Ctrl+Enter)")}>
@@ -478,6 +546,175 @@ const STAGES = [
   { key: "suggestions", label: "제안 정리" },
 ] as const;
 
+const TWO_PASS_STAGES = [
+  { key: "brief", label: "전체 맥락 브리프" },
+  { key: "sections", label: "섹션별 고치기" },
+  { key: "finalize", label: "고친 점·제안 정리" },
+] as const;
+
+function SectionStatusIcon({ status }: { status: ReviseSectionStatus }) {
+  if (status === "done") return <CircleCheck className="size-3.5 shrink-0 text-emerald-600" />;
+  if (status === "analyzing" || status === "writing") return <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />;
+  if (status === "error") return <X className="size-3.5 shrink-0 text-destructive" />;
+  return <Circle className="size-3.5 shrink-0 text-muted-foreground/50" />;
+}
+
+function TwoPassReviseProgress({ twoPass, source, elapsed }: { twoPass: ReviseProgressSnapshot; source: number; elapsed: string }) {
+  const t = useT();
+  const settings = useAiStore((s) => s.settings);
+  const [briefOpen, setBriefOpen] = useState(true);
+  const current = TWO_PASS_STAGES.findIndex((s) => s.key === twoPass.phase);
+  const totalSections = twoPass.sections.length;
+  const doneSections = twoPass.sections.filter((s) => s.status === "done").length;
+  const overallPercent =
+    totalSections === 0
+      ? 0
+      : Math.min(
+          100,
+          Math.round(
+            twoPass.sections.reduce((sum, s) => sum + (s.status === "done" ? 100 : s.status === "writing" ? s.percent : s.status === "analyzing" ? 5 : 0), 0) /
+              totalSections,
+          ),
+        );
+  const activeModel =
+    settings?.provider === "claude-cli"
+      ? settings.claudeModel
+      : settings?.provider === "anthropic"
+        ? settings.anthropicModel
+        : settings?.openaiModel ?? "";
+  const liveSection = twoPass.liveSectionIndex !== null ? twoPass.sections[twoPass.liveSectionIndex] : null;
+
+  return (
+    <div className="space-y-4">
+      <div aria-label={t("퇴고 진행")} className="space-y-3 rounded-lg border bg-muted/30 p-3.5">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span className="font-medium text-foreground">{t("{chars} 퇴고 중", { chars: charCount(source, t) })}</span>
+          <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary tabular-nums">
+            {t("{done}/{total} 섹션", { done: doneSections, total: totalSections })}
+          </span>
+          {activeModel && <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">{activeModel}</span>}
+          <span className="ml-auto tabular-nums" aria-label={t("걸린 시간")}>{elapsed}</span>
+        </div>
+
+        <ol aria-label={t("퇴고 단계")} className="space-y-1.5">
+          {TWO_PASS_STAGES.map((stage, i) => {
+            const state = i < current ? "done" : i === current ? "now" : "todo";
+            const detail =
+              state !== "now"
+                ? stage.key === "sections" && state === "done"
+                  ? t("{done}/{total} 완료", { done: doneSections, total: totalSections })
+                  : ""
+                : stage.key === "brief"
+                  ? twoPass.thinkingSummary || t("글 전체를 읽고 맥락을 정리하는 중…")
+                  : stage.key === "sections"
+                    ? `${overallPercent}%`
+                    : twoPass.totalNotes > 0
+                      ? t("{count}개", { count: twoPass.totalNotes })
+                      : "";
+            return (
+              <li key={stage.key} aria-current={state === "now" ? "step" : undefined} className={cn("flex items-center gap-2 text-sm", state === "todo" && "text-muted-foreground/60")}>
+                {state === "done" ? <CircleCheck className="size-4 shrink-0 text-emerald-600" /> : state === "now" ? <Loader2 className="size-4 shrink-0 animate-spin text-primary" /> : <Circle className="size-4 shrink-0" />}
+                <span className={cn("shrink-0", state === "now" && "font-medium")}>{t(stage.label)}</span>
+                {detail && <span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">{detail}</span>}
+              </li>
+            );
+          })}
+        </ol>
+
+        {twoPass.phase === "sections" && (
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={t("섹션별 고치기")} aria-valuenow={overallPercent} aria-valuemin={0} aria-valuemax={100}>
+            <div className="h-full bg-primary transition-[width] duration-300" style={{ width: `${overallPercent}%` }} />
+          </div>
+        )}
+
+        {twoPass.brief && (
+          <details open={briefOpen} onToggle={(event) => setBriefOpen(event.currentTarget.open)} className="group rounded-md border bg-background/80 px-2.5 py-2">
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-foreground select-none [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
+              <Sparkles className="size-3.5 shrink-0 text-primary" />
+              <span>{t("전체 맥락 브리프")}</span>
+              {twoPass.totalSuggestions > 0 && (
+                <span className="ml-auto text-[11px] font-normal text-muted-foreground tabular-nums">{t("제안 {count}개", { count: twoPass.totalSuggestions })}</span>
+              )}
+            </summary>
+            <p className="mt-1.5 max-h-36 overflow-y-auto pl-5 text-xs leading-5 whitespace-pre-wrap text-muted-foreground">{twoPass.brief}</p>
+          </details>
+        )}
+
+        <ul aria-label={t("섹션별 퇴고 진행")} className="space-y-1.5 pt-0.5">
+          {twoPass.sections.map((section) => {
+            const active = section.status === "analyzing" || section.status === "writing";
+            const statusText =
+              section.status === "pending"
+                ? t("대기")
+                : section.status === "analyzing"
+                  ? t("분석 중")
+                  : section.status === "writing"
+                    ? `${t("고치는 중")} ${section.percent}%`
+                    : section.status === "done"
+                      ? section.notesCount > 0
+                        ? t("완료 · {count}개 수정", { count: section.notesCount })
+                        : t("완료")
+                      : t("오류");
+            return (
+              <li
+                key={section.index}
+                data-section-status={section.status}
+                aria-current={active ? "true" : undefined}
+                className={cn(
+                  "rounded-md border px-2.5 py-2 transition-colors",
+                  active ? "border-primary/35 bg-primary/5" : section.status === "done" ? "border-border/70 bg-background/60" : "border-border/50 bg-background/30 opacity-70",
+                )}
+              >
+                <div className="flex items-center gap-2 text-xs">
+                  <SectionStatusIcon status={section.status} />
+                  <span className={cn("min-w-0 flex-1 truncate text-[13px]", active ? "font-medium text-foreground" : "text-foreground/90")}>
+                    {section.title || t("제목 앞 글")}
+                  </span>
+                  <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground tabular-nums">
+                    L{section.startLine}–L{section.endLine}
+                  </span>
+                  <span
+                    className={cn(
+                      "shrink-0 text-[11px] font-medium tabular-nums",
+                      section.status === "done"
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : active
+                          ? "text-primary"
+                          : section.status === "error"
+                            ? "text-destructive"
+                            : "text-muted-foreground",
+                    )}
+                  >
+                    {statusText}
+                  </span>
+                </div>
+                {section.status === "writing" && (
+                  <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full bg-primary transition-[width] duration-300" style={{ width: `${section.percent}%` }} />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      {twoPass.livePreview && (
+        <div className="space-y-1.5">
+          {liveSection && (
+            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] tabular-nums">L{liveSection.startLine}–L{liveSection.endLine}</span>
+              <span className="truncate">{liveSection.title || t("제목 앞 글")}</span>
+            </p>
+          )}
+          <p className="text-sm leading-7 whitespace-pre-wrap text-muted-foreground">{twoPass.livePreview}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** 퇴고가 어디까지 왔는지: 단계, 고친 글을 쓴 비율, 걸린 시간. 아래에는 받은 글을 흘려 보여 준다. */
 function ReviseProgress() {
   const t = useT();
@@ -488,10 +725,13 @@ function ReviseProgress() {
     return () => window.clearInterval(timer);
   }, []);
   const source = run.ranges && run.context ? run.ranges.reduce((n, r) => n + r.end - r.start, 0) : (run.context?.text.length ?? 0);
-  const progress = reviseProgress(run.raw, source);
-  const current = STAGES.findIndex((s) => s.key === progress.stage);
   const seconds = Math.max(0, Math.floor((now - run.startedAt) / 1000));
   const elapsed = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+  if (run.twoPass) return <TwoPassReviseProgress twoPass={run.twoPass} source={source} elapsed={elapsed} />;
+
+  const progress = reviseProgress(run.raw, source);
+  const current = STAGES.findIndex((s) => s.key === progress.stage);
   return (
     <div className="space-y-4">
       <div aria-label={t("퇴고 진행")} className="space-y-2 rounded-lg border bg-muted/30 p-3">
@@ -504,14 +744,14 @@ function ReviseProgress() {
             const state = i < current ? "done" : i === current ? "now" : "todo";
             const detail =
               state !== "now" ? "" :
-              stage.key === "reading" ? (run.status || t("모델이 글을 읽는 중…")) :
+              stage.key === "reading" ? (run.thinking || run.status || t("모델이 글을 읽는 중…")) :
               stage.key === "writing" ? `${progress.percent}%` :
               stage.key === "notes" ? t("{count}개", { count: progress.notes }) : "";
             return (
               <li key={stage.key} aria-current={state === "now" ? "step" : undefined} className={cn("flex items-center gap-2 text-sm", state === "todo" && "text-muted-foreground/60")}>
-                {state === "done" ? <CircleCheck className="size-4 text-emerald-600" /> : state === "now" ? <Loader2 className="size-4 animate-spin text-primary" /> : <Circle className="size-4" />}
-                <span className={cn(state === "now" && "font-medium")}>{t(stage.label)}</span>
-                {detail && <span className="text-xs text-muted-foreground tabular-nums">{detail}</span>}
+                {state === "done" ? <CircleCheck className="size-4 shrink-0 text-emerald-600" /> : state === "now" ? <Loader2 className="size-4 shrink-0 animate-spin text-primary" /> : <Circle className="size-4 shrink-0" />}
+                <span className={cn("shrink-0", state === "now" && "font-medium")}>{t(stage.label)}</span>
+                {detail && <span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">{detail}</span>}
               </li>
             );
           })}

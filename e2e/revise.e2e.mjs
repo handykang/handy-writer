@@ -7,10 +7,26 @@ import path from "node:path";
 import { createReporter, launchApp, LINE_END, OUT, SELECT_LINE_START, sleep } from "./helpers.mjs";
 
 const { assert } = createReporter();
-const env = await launchApp({ open: "초고", files: { "초고.md": "## 첫째\n\n나는 정말 글쓰기가 좋다.\n\n## 둘째\n\n사실 매일 쓴다.\n" } });
+const longSection = (title, tag) =>
+  `## ${title}\n\n${tag}에 대한 첫 번째 문단입니다. 나는 정말 매일 아침 짧은 메모를 적으며 생각을 정리한다. 사실 글쓰기 습관은 작은 기록에서 시작되고, 꾸준히 이어 갈수록 문장이 또렷해진다. 초고를 쓸 때는 완벽한 문장을 만들려 애쓰기보다 머릿속 생각을 빠짐없이 꺼내 놓는 편이 훨씬 효과적이다.\n\n두 번째 문단에서는 ${tag}의 구체적인 사례를 살펴본다. 우리가 정말 놓치기 쉬운 군더더기 표현을 덜어 내면 독자가 핵심 내용을 훨씬 빠르게 이해할 수 있다. 반복되는 문장 구조와 불필요한 수식어를 정리하고, 각 문단이 하나의 중심 생각을 담도록 다듬어 두면 글 전체의 리듬이 살아난다. 실제로 이 과정을 거치면 초고보다 훨씬 읽기 편하고 설득력 있는 글이 완성된다.`;
+const LONG_DOC = [
+  longSection("도입: 왜 기록이 필요한가", "기록 습관"),
+  longSection("원인: 글이 길어지는 이유", "군더더기 표현"),
+  longSection("해법: 섹션별 퇴고 전략", "구조 점검"),
+  longSection("마무리: 매일 10분 실천", "꾸준한 글쓰기"),
+].join("\n\n") + "\n";
+
+const env = await launchApp({
+  open: "초고",
+  files: {
+    "초고.md": "## 첫째\n\n나는 정말 글쓰기가 좋다.\n\n## 둘째\n\n사실 매일 쓴다.\n",
+    "긴글.md": LONG_DOC,
+  },
+});
 const { page, ws, logs } = env;
 const read = (p) => fs.readFileSync(path.join(ws, p), "utf8");
-const aiLog = () => fs.readFileSync(path.join(env.ud, "fake-claude.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).at(-1);
+const aiLogs = () => fs.readFileSync(path.join(env.ud, "fake-claude.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+const aiLog = () => aiLogs().at(-1);
 
 await page.getByRole("tablist", { name: "패널 보기" }).getByRole("tab", { name: "AI" }).click();
 const panel = page.getByRole("region", { name: "AI 도우미" });
@@ -154,6 +170,62 @@ await page.getByRole("dialog", { name: /다듬기 결과/ }).getByRole("button",
 const fixCall = aiLog();
 assert(!fixCall.input.includes("<revise_rules>") && fixCall.input.includes("추가 요청: 존댓말로") && fixCall.input.includes("글쓰기 룰에 맞게"), "수정하기는 글쓰기 룰대로 고치고 추가 요청을 함께 보낸다");
 await page.keyboard.press("Escape");
+await sleep(300);
+
+// 2패스 하이브리드 퇴고: 섹션이 여러 개인 긴 글은 Pass 1(전체 맥락 브리프) → Pass 2(섹션별·줄 범위 진행)로 동작한다
+await page.getByRole("button", { name: "긴글", exact: true }).click();
+await page.waitForFunction(() => document.querySelector(".note-prose")?.textContent?.includes("마무리: 매일 10분 실천"));
+const beforeTwoPassLogs = aiLogs().length;
+await page.locator(".note-prose p").first().click();
+await panel.getByRole("button", { name: /^퇴고/ }).first().click();
+const longView = page.getByRole("dialog", { name: "퇴고 결과" });
+const longParts = longView.getByRole("list", { name: "퇴고할 부분" });
+assert((await longParts.getByRole("checkbox").count()) === 4, "긴 글의 4개 섹션이 모두 고르기 목록에 보인다");
+assert(/L1–L\d+/.test(await longParts.innerText()), "고르기 목록에도 섹션별 원문 줄 범위(L1–L…)가 보인다");
+assert((await longView.getByLabel("퇴고 모델").count()) === 1, "퇴고 준비 화면에서 Claude CLI 모델을 빠르게 바꿀 수 있다");
+await longView.getByRole("button", { name: "전체 퇴고" }).click();
+
+const twoPassProgress = longView.getByLabel("퇴고 진행");
+await twoPassProgress.getByRole("list", { name: "섹션별 퇴고 진행" }).waitFor({ timeout: 5000 });
+const sectionList = twoPassProgress.getByRole("list", { name: "섹션별 퇴고 진행" });
+assert((await sectionList.getByRole("listitem").count()) === 4, "2패스 진행 화면에 4개 섹션 목록이 보인다");
+assert(/L1–L\d+/.test(await sectionList.innerText()), "2패스 진행 화면에 원문 줄 범위가 보인다");
+// Pass 2가 도는 중간에 섹션별 실시간 상태와 Pass 1 브리프를 확인한다
+await longView.getByText("문제 제기 → 원인 분석").waitFor({ timeout: 6000 });
+await page.screenshot({ path: path.join(OUT, "revise-two-pass-progress.png") });
+await longView.getByRole("button", { name: /에 적용/ }).waitFor({ timeout: 15000 });
+const twoPassCalls = aiLogs().slice(beforeTwoPassLogs);
+assert(twoPassCalls.length === 5, `긴 글 4섹션 2패스는 Pass 1(1회)+Pass 2(4회)=5회 호출한다 (${twoPassCalls.length}회)`);
+assert((await longView.getByLabel("퇴고에서 고친 점").getByRole("listitem").count()) >= 1, "2패스 완료 후 섹션별 고친 점이 합쳐져 보인다");
+assert((await longView.getByLabel("퇴고 제안").innerText()).includes("실천 체크리스트"), "Pass 1 전체 제안이 결과에 포함된다");
+await page.keyboard.press("Escape");
+await sleep(300);
+
+// 2패스 부분 퇴고: 4개 중 1개 섹션을 빼고 3개만 2패스로 돌리면 뺀 섹션은 원문 그대로 남는다
+await page.locator(".note-prose p").first().click();
+await panel.getByRole("button", { name: /^퇴고/ }).first().click();
+const partialTwoPass = page.getByRole("dialog", { name: "퇴고 결과" });
+await partialTwoPass.getByRole("checkbox", { name: /원인:.*퇴고하기/ }).click();
+await partialTwoPass.getByRole("button", { name: "고른 3곳 퇴고" }).click();
+await partialTwoPass.getByRole("list", { name: "섹션별 퇴고 진행" }).waitFor({ timeout: 5000 });
+assert((await partialTwoPass.getByRole("list", { name: "섹션별 퇴고 진행" }).getByRole("listitem").count()) === 3, "부분 2패스는 고른 3개 섹션만 진행 목록에 표시한다");
+await partialTwoPass.getByRole("button", { name: /고른 부분에 적용/ }).waitFor({ timeout: 15000 });
+await partialTwoPass.getByRole("button", { name: /고른 부분에 적용/ }).click();
+await sleep(1200);
+const longAfter = read("긴글.md");
+assert(longAfter.includes("원인: 글이 길어지는 이유\n\n군더더기 표현에 대한 첫 번째 문단입니다. 나는 정말 "), "부분 2패스에서 뺀 섹션은 원문 그대로 보존된다");
+assert(!longAfter.includes("기록 습관에 대한 첫 번째 문단입니다. 나는 정말 "), "부분 2패스에서 고른 섹션은 고쳐져 반영된다");
+
+// 2패스 중지(aiCancel): 진행 중에 중지하면 깔끔하게 멈추고 오류 없이 닫을 수 있다
+await page.locator(".note-prose p").first().click();
+await panel.getByRole("button", { name: /^퇴고/ }).first().click();
+const cancelView = page.getByRole("dialog", { name: "퇴고 결과" });
+await cancelView.getByRole("button", { name: "전체 퇴고" }).click();
+await cancelView.getByRole("list", { name: "섹션별 퇴고 진행" }).waitFor({ timeout: 5000 });
+await cancelView.getByRole("button", { name: "중지" }).click();
+await cancelView.getByRole("alert").waitFor({ timeout: 5000 });
+assert((await cancelView.getByRole("alert").innerText()).includes("취소"), "2패스 중지 시 취소 상태로 중단된다");
+await cancelView.getByRole("button", { name: "닫기", exact: true }).click();
 await sleep(300);
 
 assert(logs.length === 0, `콘솔 오류/경고 없음 ${logs.join(" | ")}`);
