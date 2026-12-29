@@ -90,6 +90,30 @@ process.stdin.on("end", async () => {
   }
 
   const text = input.match(/<text>\n([\s\S]*?)\n<\/text>/)?.[1];
+  // 2패스 퇴고 Pass 1: 전체 맥락 브리프
+  if (text !== undefined && input.includes("고친 글 전체는 쓰지 마세요")) {
+    out({ type: "stream_event", event: { type: "content_block_start", content_block: { type: "thinking" } } });
+    out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "글 전체 흐름과 용어 일관성을 점검하는 중" } } });
+    await pause(700);
+    const answer = `<brief>\n- 전체 흐름: 문제 제기 → 원인 분석 → 해결책 → 정리 순으로 전개됩니다.\n- 용어·표기: '정말', '사실' 같은 군더더기 부사를 줄이고 간결한 평서체를 유지합니다.\n</brief>\n<suggestions>\n- 결론 절에 실천 체크리스트 한 줄을 덧붙이기 / 독자가 바로 따라 하기 좋음\n</suggestions>`;
+    delta(answer.slice(0, 40));
+    await pause(300);
+    delta(answer.slice(40));
+    return out({ type: "result", subtype: "success", is_error: false, result: answer });
+  }
+  // 2패스 퇴고 Pass 2: 섹션별 교정
+  if (text !== undefined && input.includes("<outline>") && input.includes("<brief>")) {
+    out({ type: "stream_event", event: { type: "content_block_start", content_block: { type: "thinking" } } });
+    await pause(450);
+    const revised = text.replace(/정말 /g, "").replace(/사실 /g, "");
+    const firstHeading = text.split("\n")[0]?.replace(/^#+\s*/, "") ?? "구간";
+    const answer = `<revised>\n${revised}\n</revised>\n<notes>\n- 정말 → (삭제) / ${firstHeading}의 군더더기 부사 제거\n</notes>`;
+    const mid = Math.min(answer.length, answer.indexOf("<revised>") + Math.max(20, Math.floor(revised.length / 2)));
+    delta(answer.slice(0, mid));
+    await pause(700);
+    delta(answer.slice(mid));
+    return out({ type: "result", subtype: "success", is_error: false, result: answer });
+  }
   // 퇴고: 실제 모델처럼 태그 밖에 생각을 쓰고, 고친 글과 고친 점을 태그로 나눠 답한다. 받은 퇴고 기준의 첫 줄을 고친 점에 드러낸다.
   if (text !== undefined && input.includes("<revise_rules>")) {
     const rule = input.match(/<revise_rules>\n([^\n]*)/)?.[1] ?? "";

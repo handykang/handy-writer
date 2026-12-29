@@ -6,11 +6,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseStreamLine, READ_TOOLS, runClaude, WEB_TOOLS } from "./claude-cli";
 
 describe("parseStreamLine", () => {
-  it("text_delta만 조각으로 꺼내고 thinking 같은 다른 조각은 무시한다", () => {
+  it("text_delta와 thinking_delta를 구분해 꺼내고 다른 delta는 무시한다", () => {
     const delta = JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: "안녕" } } });
     const thinking = JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "음" } } });
+    const inputJson = JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "input_json_delta", partial_json: "{}" } } });
     expect(parseStreamLine(delta)).toEqual({ kind: "delta", text: "안녕" });
-    expect(parseStreamLine(thinking)).toBeNull();
+    expect(parseStreamLine(thinking)).toEqual({ kind: "thinking_delta", text: "음" });
+    expect(parseStreamLine(inputJson)).toBeNull();
   });
 
   it("result 이벤트의 글과 오류 여부를 읽는다", () => {
@@ -102,6 +104,49 @@ describe.skipIf(!posix)("runClaude", () => {
     expect(read2[read2.indexOf("--tools") + 1]).toBe(READ_TOOLS);
     expect(read2[read2.indexOf("--allowedTools") + 1]).toBe(READ_TOOLS);
     expect(read2[read2.indexOf("--add-dir") + 1]).toBe("/tmp/프로젝트");
+  });
+
+  it("모델을 지정하면 --model 인자를 넘기고, 비어 있으면 생략한다", async () => {
+    const exe = await fakeCli(
+      "model-cli",
+      `process.stdin.resume(); process.stdin.on("end", () => {
+         require("fs").writeFileSync(process.argv[1] + ".args", JSON.stringify(process.argv.slice(2)));
+         ${emit({ type: "result", is_error: false, result: "ok" })}
+       });`,
+    );
+    const read = async () => JSON.parse(await (await import("node:fs/promises")).readFile(`${exe}.args`, "utf8")) as string[];
+
+    await runClaude({ exe, cwd: dir, prompt: "x", model: "  opus  ", signal: new AbortController().signal, onDelta: () => {} });
+    const withModel = await read();
+    expect(withModel[withModel.indexOf("--model") + 1]).toBe("opus");
+
+    await runClaude({ exe, cwd: dir, prompt: "x", model: "   ", signal: new AbortController().signal, onDelta: () => {} });
+    const withoutModel = await read();
+    expect(withoutModel).not.toContain("--model");
+  });
+
+  it("thinking_delta는 본문 delta에 섞지 않고 onThinkingDelta로만 전달한다", async () => {
+    const thinkDelta = emit({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "흐름을 살펴보는 중" } } });
+    const exe = await fakeCli(
+      "think-cli",
+      `process.stdin.resume(); process.stdin.on("end", () => {
+         ${thinkDelta} ${delta("고친 글")}
+         ${emit({ type: "result", is_error: false, result: "고친 글" })}
+       });`,
+    );
+    const deltas: string[] = [];
+    const thoughts: string[] = [];
+    const out = await runClaude({
+      exe,
+      cwd: dir,
+      prompt: "x",
+      signal: new AbortController().signal,
+      onDelta: (t) => deltas.push(t),
+      onThinkingDelta: (t) => thoughts.push(t),
+    });
+    expect(out).toBe("고친 글");
+    expect(deltas).toEqual(["고친 글"]);
+    expect(thoughts).toEqual(["흐름을 살펴보는 중"]);
   });
 
   it("도구를 쓰는 동안 상태를 알리고, 도구 뒤의 새 턴이 시작되면 앞의 중간 발화를 지우게 한다", async () => {

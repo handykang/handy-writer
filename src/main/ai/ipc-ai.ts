@@ -4,15 +4,28 @@ import type { AiEvent, AiLoginEvent, AiLoginKind, AiRequest, AiSettingsInput, Ai
 import { buildUserPrompt } from "../../shared/ai-prompt";
 import { parseBrief, parseOutline } from "../../shared/draft";
 import { parseSources, type ProjectSource } from "../../shared/draft-sources";
+import { planTwoPassChunks, type TextRange } from "../../shared/revise-parts";
 import { IPC } from "../../shared/types";
 import { logEntry } from "../app-log";
 import { projectSection, scanProject } from "../project-context";
 import { claudeStatus, findClaude, loginClaude, runClaude } from "./claude-cli";
 import { runAnthropicApi, runOpenAiCompatible } from "./http-providers";
 import { AiSettingsStore } from "./provider-settings";
+import { latestThinkingSnippet, runTwoPassRevise, type ModelInvoker } from "./revise-runner";
 import { readRules, writeRules, readReviseRules, writeReviseRules } from "./rules";
 
 const TASKS: AiTask[] = ["polish", "proofread", "revise", "continue", "custom", "template", "outline", "draft"];
+
+function parseRanges(value: unknown): TextRange[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out: TextRange[] = [];
+  for (const item of value) {
+    const start = Number((item as Partial<TextRange> | null)?.start);
+    const end = Number((item as Partial<TextRange> | null)?.end);
+    if (Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end >= start) out.push({ start, end });
+  }
+  return out.length > 0 ? out : undefined;
+}
 
 /** 렌더러에서 온 값을 믿지 않고 모양을 확인한다. */
 function parseRequest(value: unknown): AiRequest {
@@ -20,6 +33,8 @@ function parseRequest(value: unknown): AiRequest {
   const str = (x: unknown) => (typeof x === "string" ? x : "");
   if (!v || !TASKS.includes(v.task as AiTask)) throw new Error("알 수 없는 AI 작업이에요.");
   if (!str(v.runId)) throw new Error("runId가 없어요.");
+  const reviseRanges = v.task === "revise" ? parseRanges(v.reviseRanges) : undefined;
+  const reviseMarkdown = v.task === "revise" ? str(v.reviseMarkdown) : "";
   return {
     runId: str(v.runId),
     task: v.task as AiTask,
@@ -28,7 +43,14 @@ function parseRequest(value: unknown): AiRequest {
     text: str(v.text),
     before: str(v.before),
     ...(v.task === "continue" ? { after: str(v.after) } : {}),
-    ...(v.task === "revise" ? { noteReviseRules: str(v.noteReviseRules).slice(0, 8000), partial: v.partial === true } : {}),
+    ...(v.task === "revise"
+      ? {
+          noteReviseRules: str(v.noteReviseRules).slice(0, 8000),
+          partial: v.partial === true,
+          ...(reviseMarkdown ? { reviseMarkdown } : {}),
+          ...(reviseRanges ? { reviseRanges } : {}),
+        }
+      : {}),
     instruction: str(v.instruction),
     templatePrompt: str(v.templatePrompt),
     // 웹 검색은 템플릿 작업에서만, 참고 글 기반 모드가 아닐 때만 켠다.
@@ -65,14 +87,14 @@ export function registerAiIpc(requireRoot: () => string, isPickedProject: (path:
   /** 지금 고른 연결에서 AI를 쓸 수 있는지. CLI가 아닌 연결은 설정이 채워졌는지만 본다. */
   async function currentStatus(): Promise<AiStatus> {
     const s = await settings.get();
-    if (s.provider === "claude-cli") return { ...(await claudeStatus()), provider: "claude-cli" };
+    if (s.provider === "claude-cli") return { ...(await claudeStatus()), provider: "claude-cli", ...(s.claudeModel ? { model: s.claudeModel } : {}) };
     if (s.provider === "anthropic") {
       return s.hasAnthropicKey
-        ? { provider: "anthropic", available: true, version: s.anthropicModel }
+        ? { provider: "anthropic", available: true, version: s.anthropicModel, model: s.anthropicModel }
         : { provider: "anthropic", available: false, problem: "setup", reason: "Anthropic API 키를 입력해 주세요." };
     }
     if (!s.openaiModel) return { provider: "openai", available: false, problem: "setup", reason: "사용할 모델 이름을 입력해 주세요. (예: llama3.1, gpt-4o-mini)" };
-    return { provider: "openai", available: true, version: s.openaiModel };
+    return { provider: "openai", available: true, version: s.openaiModel, model: s.openaiModel };
   }
 
   ipcMain.handle(IPC.rulesGet, () => readRules(requireRoot()));
@@ -111,30 +133,65 @@ export function registerAiIpc(requireRoot: () => string, isPickedProject: (path:
       if (!event.sender.isDestroyed()) event.sender.send(IPC.aiEvent, aiEvent);
     };
 
-    const prompt = buildUserPrompt(request, projectSections);
-    const onDelta = (text: string) => send({ runId, type: "delta", text });
-    const run =
+    const apiKey = viaCli ? "" : await settings.key(config.provider === "anthropic" ? "anthropic" : "openai");
+    const anthropicBaseUrl = process.env["HANDY_WRITER_ANTHROPIC_BASE_URL"] ?? "https://api.anthropic.com";
+
+    const twoPassMarkdown = request.task === "revise" ? request.reviseMarkdown || request.text : "";
+    const twoPassChunks = request.task === "revise" ? planTwoPassChunks(twoPassMarkdown, request.reviseRanges) : null;
+    const isTwoPass = Boolean(twoPassChunks);
+
+    const invokeModel: ModelInvoker = ({ prompt, signal, long = false, onDelta, onThinkingDelta }) =>
       viaCli && exe
         ? runClaude({
             exe,
             cwd: root,
             prompt,
+            model: config.claudeModel,
             readDirs: projects.map((project) => project.path),
-            signal: controller.signal,
+            signal,
             web: request.web,
-            // 긴 초안은 글을 쓰는 데만 몇 분이 걸린다.
-            // 퇴고는 고친 글 전체와 고친 점을 함께 써서 긴 글이면 몇 분이 걸린다.
-            long: request.task === "draft" || request.task === "revise",
+            long,
             onDelta,
-            onStatus: (text) => send({ runId, type: "status", text }),
-            onReset: () => send({ runId, type: "reset" }),
+            onStatus: isTwoPass ? undefined : (text) => send({ runId, type: "status", text }),
+            onThinkingDelta,
+            onReset: isTwoPass ? undefined : () => send({ runId, type: "reset" }),
           })
         : config.provider === "anthropic"
-          ? runAnthropicApi({ baseUrl: process.env["HANDY_WRITER_ANTHROPIC_BASE_URL"] ?? "https://api.anthropic.com", apiKey: await settings.key("anthropic"), model: config.anthropicModel, prompt, signal: controller.signal, onDelta })
-          : runOpenAiCompatible({ baseUrl: config.openaiBaseUrl, apiKey: await settings.key("openai"), model: config.openaiModel, prompt, signal: controller.signal, onDelta });
+          ? runAnthropicApi({ baseUrl: anthropicBaseUrl, apiKey, model: config.anthropicModel, prompt, signal, onDelta })
+          : runOpenAiCompatible({ baseUrl: config.openaiBaseUrl, apiKey, model: config.openaiModel, prompt, signal, onDelta });
+
+    let thinkingRaw = "";
+    let lastThinking = "";
+    const onSingleThinking = (delta: string) => {
+      thinkingRaw += delta;
+      const snippet = latestThinkingSnippet(thinkingRaw);
+      if (snippet && snippet !== lastThinking) {
+        lastThinking = snippet;
+        send({ runId, type: "thinking", text: snippet });
+      }
+    };
+
+    const run: Promise<{ text: string; spliced?: boolean }> = twoPassChunks
+      ? runTwoPassRevise({
+          request,
+          markdown: twoPassMarkdown,
+          chunks: twoPassChunks,
+          signal: controller.signal,
+          invoke: invokeModel,
+          onProgress: (progress) => send({ runId, type: "revise_progress", progress }),
+        }).then((text) => ({ text, spliced: true }))
+      : invokeModel({
+          prompt: buildUserPrompt(request, projectSections),
+          signal: controller.signal,
+          // 긴 초안은 글을 쓰는 데만 몇 분이 걸린다.
+          // 퇴고는 고친 글 전체와 고친 점을 함께 써서 긴 글이면 몇 분이 걸린다.
+          long: request.task === "draft" || request.task === "revise",
+          onDelta: (text) => send({ runId, type: "delta", text }),
+          onThinkingDelta: onSingleThinking,
+        }).then((text) => ({ text }));
 
     run
-      .then((text) => send({ runId, type: "done", text }))
+      .then(({ text, spliced }) => send({ runId, type: "done", text, ...(spliced ? { spliced: true } : {}) }))
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : String(error);
         // 사용자가 멈춘 것은 오류가 아니다.

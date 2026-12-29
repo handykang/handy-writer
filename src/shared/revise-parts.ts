@@ -100,6 +100,179 @@ export function spliceParts(markdown: string, ranges: TextRange[], parts: string
 
 export type ReviseStage = "reading" | "writing" | "notes" | "suggestions";
 
+export interface ReviseChunk {
+  index: number;
+  title: string;
+  start: number;
+  end: number;
+  /** 원문 기준 1-based 시작/끝 줄 번호 (양 끝 포함) */
+  startLine: number;
+  endLine: number;
+  text: string;
+}
+
+export interface TwoPassOptions {
+  /** 이 글자 수 미만이면 단일 호출 유지 */
+  minTotalChars?: number;
+  /** 이 글자 수보다 짧은 이웃 섹션은 가능한 경우 하나로 묶음 */
+  minChunkChars?: number;
+  /** 한 섹션이 이 길이를 넘으면 문단 경계로 쪼갬 */
+  maxChunkChars?: number;
+}
+
+export const TWO_PASS_DEFAULTS = {
+  minTotalChars: 800,
+  minChunkChars: 350,
+  maxChunkChars: 3500,
+} as const;
+
+/** 원문 문자 오프셋을 1-based 줄 번호로 바꾼다. */
+export function offsetToLine(markdown: string, offset: number): number {
+  const clamped = Math.max(0, Math.min(offset, markdown.length));
+  let line = 1;
+  for (let i = 0; i < clamped; i++) {
+    if (markdown.charCodeAt(i) === 10) line++;
+  }
+  return line;
+}
+
+/** 범위 [start, end)의 1-based 시작·끝 줄 번호 (양 끝 포함) */
+export function rangeLineBounds(markdown: string, start: number, end: number): { startLine: number; endLine: number } {
+  const startLine = offsetToLine(markdown, start);
+  let last = Math.max(start, end - 1);
+  while (last > start && markdown.charCodeAt(last) === 10) last--;
+  const endLine = offsetToLine(markdown, last);
+  return { startLine, endLine: Math.max(startLine, endLine) };
+}
+
+function combineTitles(titles: string[]): string {
+  const unique = titles.map((t) => t.trim()).filter(Boolean);
+  if (unique.length === 0) return "";
+  if (unique.length === 1) return unique[0]!;
+  if (unique.length === 2) return `${unique[0]} · ${unique[1]}`;
+  return `${unique[0]} · ${unique[1]} (+${unique.length - 2})`;
+}
+
+interface RawChunk {
+  titles: string[];
+  start: number;
+  end: number;
+}
+
+/** 아주 긴 섹션 하나를 문단 경계(`\n\n`)에서 여러 조각으로 나눈다. */
+function splitOversized(markdown: string, raw: RawChunk, maxChars: number): RawChunk[] {
+  if (raw.end - raw.start <= maxChars) return [raw];
+  const slice = markdown.slice(raw.start, raw.end);
+  const breaks: number[] = [];
+  const re = /\n{2,}/g;
+  for (let m = re.exec(slice); m; m = re.exec(slice)) breaks.push(m.index);
+  if (breaks.length === 0) return [raw];
+
+  const out: RawChunk[] = [];
+  let cursor = raw.start;
+  let lastBreakEnd = -1;
+  const baseTitle = combineTitles(raw.titles);
+  for (const rel of breaks) {
+    const absEnd = raw.start + rel;
+    const sepMatch = /^\n+/.exec(slice.slice(rel));
+    const sepLen = sepMatch ? sepMatch[0].length : 2;
+    if (absEnd - cursor > maxChars && lastBreakEnd > cursor) {
+      out.push({ titles: baseTitle ? [baseTitle] : [], start: cursor, end: lastBreakEnd });
+      cursor = lastBreakEnd;
+      while (cursor < raw.end && (markdown[cursor] === "\n" || markdown[cursor] === "\r")) cursor++;
+    }
+    lastBreakEnd = absEnd;
+    if (absEnd - cursor >= maxChars) {
+      out.push({ titles: baseTitle ? [baseTitle] : [], start: cursor, end: absEnd });
+      cursor = absEnd + sepLen;
+      lastBreakEnd = -1;
+    }
+  }
+  if (cursor < raw.end) {
+    const trimmed = markdown.slice(cursor, raw.end).trimEnd();
+    if (trimmed) out.push({ titles: baseTitle ? [baseTitle] : [], start: cursor, end: cursor + trimmed.length });
+  }
+  return out.length > 0 ? out : [raw];
+}
+
+/**
+ * 2패스 하이브리드 퇴고용 섹션 청크를 계획한다.
+ * 짧은 글이거나 섹션이 1개뿐이면 null을 돌려주어 기존 단일 호출을 유지한다.
+ */
+export function planTwoPassChunks(markdown: string, ranges?: TextRange[] | null, options: TwoPassOptions = {}): ReviseChunk[] | null {
+  const minTotalChars = options.minTotalChars ?? TWO_PASS_DEFAULTS.minTotalChars;
+  const minChunkChars = options.minChunkChars ?? TWO_PASS_DEFAULTS.minChunkChars;
+  const maxChunkChars = options.maxChunkChars ?? TWO_PASS_DEFAULTS.maxChunkChars;
+
+  const baseSections: RawChunk[] = [];
+  if (ranges && ranges.length > 0) {
+    const sorted = [...ranges].sort((a, b) => a.start - b.start);
+    for (const range of sorted) {
+      const slice = markdown.slice(range.start, range.end);
+      const sub = splitSections(slice);
+      for (const s of sub) {
+        baseSections.push({ titles: s.title ? [s.title] : [], start: range.start + s.start, end: range.start + s.end });
+      }
+    }
+  } else {
+    for (const s of splitSections(markdown)) {
+      baseSections.push({ titles: s.title ? [s.title] : [], start: s.start, end: s.end });
+    }
+  }
+
+  const totalChars = baseSections.reduce((sum, s) => sum + (s.end - s.start), 0);
+  if (baseSections.length < 2 || totalChars < minTotalChars) return null;
+
+  const expanded = baseSections.flatMap((s) => splitOversized(markdown, s, maxChunkChars));
+  const contiguous = (a: RawChunk, b: RawChunk) => !markdown.slice(a.end, b.start).trim();
+  const canMerge = (a: RawChunk, b: RawChunk) => contiguous(a, b) && b.end - a.start <= maxChunkChars;
+
+  const merged: RawChunk[] = [];
+  for (let i = 0; i < expanded.length; i++) {
+    const cur = expanded[i]!;
+    const prev = merged[merged.length - 1];
+    const remainingAfter = expanded.length - 1 - i;
+    const prevLen = prev ? prev.end - prev.start : 0;
+    const curLen = cur.end - cur.start;
+    const wouldKeepMulti = merged.length + remainingAfter >= 2;
+    if (prev && wouldKeepMulti && canMerge(prev, cur) && (prevLen < minChunkChars || curLen < minChunkChars)) {
+      prev.end = cur.end;
+      prev.titles.push(...cur.titles);
+    } else {
+      merged.push({ titles: [...cur.titles], start: cur.start, end: cur.end });
+    }
+  }
+
+  if (merged.length < 2) return null;
+
+  return merged.map((item, index) => {
+    const { startLine, endLine } = rangeLineBounds(markdown, item.start, item.end);
+    return {
+      index,
+      title: combineTitles(item.titles),
+      start: item.start,
+      end: item.end,
+      startLine,
+      endLine,
+      text: markdown.slice(item.start, item.end),
+    };
+  });
+}
+
+/** Pass 2 호출에 넘길 전체 목차 요약(줄 범위 포함). activeIndex를 주면 현재 구간을 표시한다. */
+export function buildOutlineSummary(markdown: string, chunks: ReviseChunk[], activeIndex?: number): string {
+  const sections = splitSections(markdown);
+  const active = activeIndex !== undefined ? chunks[activeIndex] : undefined;
+  return sections
+    .map((s) => {
+      const { startLine, endLine } = rangeLineBounds(markdown, s.start, s.end);
+      const prefix = s.level > 0 ? `${"#".repeat(s.level)} ${s.title}` : "(제목 앞 글)";
+      const mark = active && s.start < active.end && s.end > active.start ? "  ← 현재 퇴고 구간" : "";
+      return `- ${prefix} (L${startLine}–L${endLine})${mark}`;
+    })
+    .join("\n");
+}
+
 /**
  * 받는 중인 퇴고 답에서 어디까지 왔는지 본다.
  * 고친 글을 쓰는 동안은 원문 길이에 견준 비율(%)을, 고친 점을 쓰는 동안은 지금까지 쓴 줄 수를 알려 준다.

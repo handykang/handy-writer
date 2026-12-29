@@ -1,7 +1,9 @@
 // AI 연결 방식(Claude Code CLI 외에 Anthropic API 키, OpenAI 호환 주소)을 실제 앱에서 확인한다.
 // 가짜 서버가 OpenAI 호환 스트리밍 응답을 흉내 내고, 앱은 그 주소로 요청한다. 네트워크가 필요 없다.
 // 먼저 `pnpm build`가 필요하다. 리눅스에서는 `xvfb-run -a pnpm test:e2e:ai-provider`
+import fs from "node:fs";
 import http from "node:http";
+import path from "node:path";
 
 import { createReporter, launchApp, sleep } from "./helpers.mjs";
 
@@ -23,14 +25,49 @@ const baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
 
 const env = await launchApp({ open: "초안", env: { HANDY_WRITER_INSECURE_KEY_STORAGE: "1" }, files: { "초안.md": "# 제목\n\n첫 문단입니다.\n" } });
 const { page, logs } = env;
+const aiLogs = () => fs.readFileSync(path.join(env.ud, "fake-claude.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
 await page.waitForFunction(() => document.querySelector(".note-prose")?.textContent?.includes("첫 문단"));
 await page.getByRole("tab", { name: "AI" }).click();
 const panel = page.getByRole("region", { name: "AI 도우미" });
 
-// 처음에는 Claude Code CLI다.
+// 처음에는 Claude Code CLI다. 모델 프리셋과 직접 입력을 저장하면 `--model`로 전달된다.
 const connection = panel.locator("details").filter({ hasText: "AI 연결" }).first();
 await connection.locator("summary").click();
 assert(await connection.getByRole("radio", { name: "Claude Code (내 컴퓨터)" }).isChecked(), "처음에는 Claude Code(내 컴퓨터)가 골라져 있다");
+const claudeModelSelect = connection.getByLabel("Claude Code 모델", { exact: true });
+assert((await claudeModelSelect.inputValue()) === "", "처음 Claude Code 모델은 CLI 기본값이다");
+await claudeModelSelect.selectOption("sonnet");
+await connection.getByRole("button", { name: "저장" }).click();
+await sleep(300);
+assert((await connection.locator("summary").innerText()).includes("sonnet"), "선택한 Claude Code 모델이 AI 연결 요약에 보인다");
+await page.locator(".note-prose p").first().click();
+await panel.getByRole("button", { name: "이어쓰기", exact: true }).click();
+await panel.getByRole("button", { name: "닫기" }).waitFor({ timeout: 10000 });
+const sonnetCall = aiLogs().at(-1);
+assert(sonnetCall.args.includes("--model") && sonnetCall.args[sonnetCall.args.indexOf("--model") + 1] === "sonnet", "Claude Code 모델 프리셋이 --model 인자로 전달된다");
+await panel.getByRole("button", { name: "닫기" }).click();
+
+// 직접 입력 모델도 저장·전달되고, 다시 CLI 기본값으로 돌리면 --model을 생략한다.
+await claudeModelSelect.selectOption("__custom__");
+await connection.getByLabel("Claude Code 모델 직접 입력").fill("claude-sonnet-4-6");
+await connection.getByRole("button", { name: "저장" }).click();
+await sleep(300);
+await page.locator(".note-prose p").first().click();
+await panel.getByRole("button", { name: "이어쓰기", exact: true }).click();
+await panel.getByRole("button", { name: "닫기" }).waitFor({ timeout: 10000 });
+const customCall = aiLogs().at(-1);
+assert(customCall.args[customCall.args.indexOf("--model") + 1] === "claude-sonnet-4-6", "직접 입력한 Claude Code 모델이 --model로 전달된다");
+await panel.getByRole("button", { name: "닫기" }).click();
+
+await claudeModelSelect.selectOption("");
+await connection.getByRole("button", { name: "저장" }).click();
+await sleep(300);
+await page.locator(".note-prose p").first().click();
+await panel.getByRole("button", { name: "이어쓰기", exact: true }).click();
+await panel.getByRole("button", { name: "닫기" }).waitFor({ timeout: 10000 });
+const defaultCall = aiLogs().at(-1);
+assert(!defaultCall.args.includes("--model"), "CLI 기본값일 때는 --model 인자를 생략한다");
+await panel.getByRole("button", { name: "닫기" }).click();
 
 // Anthropic API 키: 키가 없으면 설정 안내가 뜨고 AI 버튼이 꺼진다.
 await connection.getByRole("radio", { name: "Anthropic API 키" }).check();

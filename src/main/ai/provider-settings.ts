@@ -21,6 +21,7 @@ type KeyName = "anthropic" | "openai";
 
 interface Stored {
   provider: AiProvider;
+  claudeModel: string;
   anthropicModel: string;
   openaiBaseUrl: string;
   openaiModel: string;
@@ -30,6 +31,7 @@ interface Stored {
 
 const DEFAULTS: Stored = {
   provider: "claude-cli",
+  claudeModel: "",
   anthropicModel: DEFAULT_ANTHROPIC_MODEL,
   openaiBaseUrl: DEFAULT_OPENAI_BASE_URL,
   openaiModel: "",
@@ -56,6 +58,7 @@ export class AiSettingsStore {
       const raw = JSON.parse(await readFile(this.file, "utf8")) as Partial<Stored>;
       return {
         provider: AI_PROVIDERS.includes(raw.provider as AiProvider) ? (raw.provider as AiProvider) : DEFAULTS.provider,
+        claudeModel: typeof raw.claudeModel === "string" ? raw.claudeModel.trim() : "",
         anthropicModel: text(raw.anthropicModel, DEFAULTS.anthropicModel),
         openaiBaseUrl: text(raw.openaiBaseUrl, DEFAULTS.openaiBaseUrl),
         openaiModel: typeof raw.openaiModel === "string" ? raw.openaiModel.trim() : "",
@@ -75,6 +78,7 @@ export class AiSettingsStore {
     const s = await this.read();
     return {
       provider: s.provider,
+      claudeModel: s.claudeModel,
       anthropicModel: s.anthropicModel,
       openaiBaseUrl: s.openaiBaseUrl,
       openaiModel: s.openaiModel,
@@ -101,6 +105,7 @@ export class AiSettingsStore {
     const current = await this.read();
     const next: Stored = {
       provider: AI_PROVIDERS.includes(input.provider) ? input.provider : current.provider,
+      claudeModel: input.claudeModel === undefined ? current.claudeModel : input.claudeModel.trim(),
       anthropicModel: text(input.anthropicModel, DEFAULTS.anthropicModel),
       openaiBaseUrl: text(input.openaiBaseUrl, DEFAULTS.openaiBaseUrl).replace(/\/+$/, ""),
       openaiModel: typeof input.openaiModel === "string" ? input.openaiModel.trim() : "",

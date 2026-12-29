@@ -28,6 +28,8 @@ export type StreamPiece =
   | { kind: "tool"; name: string }
   /** 모델이 답을 쓰기 전에 생각하고 있다 */
   | { kind: "thinking" }
+  /** 모델의 생각 스트림 조각 (최종 본문에는 넣지 않는다) */
+  | { kind: "thinking_delta"; text: string }
   | { kind: "result"; text: string; isError: boolean };
 
 /** `claude -p --output-format stream-json`가 한 줄씩 내보내는 JSON에서 필요한 조각만 뽑는다. */
@@ -46,6 +48,9 @@ export function parseStreamLine(line: string): StreamPiece | null {
     const event = record["event"];
     if (event?.type === "content_block_delta" && delta?.type === "text_delta" && typeof delta.text === "string") {
       return { kind: "delta", text: delta.text };
+    }
+    if (event?.type === "content_block_delta" && delta?.type === "thinking_delta" && typeof delta.thinking === "string") {
+      return { kind: "thinking_delta", text: delta.thinking };
     }
     if (event?.type === "message_start") return { kind: "turn" };
     if (event?.type === "content_block_start" && event.content_block?.type === "thinking") return { kind: "thinking" };
@@ -223,9 +228,13 @@ interface RunOptions {
   prompt: string;
   signal: AbortSignal;
   onDelta: (text: string) => void;
+  /** `--model`로 넘길 모델 이름/별칭 (비어 있으면 CLI 기본 설정을 쓴다) */
+  model?: string;
   /** 웹 검색(WebSearch, WebFetch)을 허용한다. 끄면 모든 도구가 꺼진다. */
   web?: boolean;
   onStatus?: (text: string) => void;
+  /** thinking_delta 조각 (진행 화면 보조 요약용) */
+  onThinkingDelta?: (text: string) => void;
   /** 도구를 쓰기 전의 중간 발화를 지우라는 신호 */
   onReset?: () => void;
   /** 긴 글을 쓰는 요청이라 시간 제한을 늘린다. */
@@ -243,12 +252,14 @@ const TOOL_STATUS: Record<string, string> = {
 };
 
 /** 도구를 모두 끈 채로 `claude -p`를 실행하고 결과 글을 돌려준다. 프롬프트는 stdin으로 넘긴다. */
-export async function runClaude({ exe, cwd, prompt, signal, onDelta, web = false, onStatus, onReset, long = false, readDirs = [] }: RunOptions): Promise<string> {
+export async function runClaude({ exe, cwd, prompt, signal, onDelta, model, web = false, onStatus, onThinkingDelta, onReset, long = false, readDirs = [] }: RunOptions): Promise<string> {
   const promptFile = await ensureSystemPromptFile();
   const env = await childEnv(exe);
   const tools = [web ? WEB_TOOLS : "", readDirs.length > 0 ? READ_TOOLS : ""].filter(Boolean).join(",");
+  const trimmedModel = model?.trim();
   const args = [
     "-p",
+    ...(trimmedModel ? ["--model", trimmedModel] : []),
     "--output-format",
     "stream-json",
     "--verbose",
@@ -324,6 +335,8 @@ export async function runClaude({ exe, cwd, prompt, signal, onDelta, web = false
         }
       } else if (piece.kind === "thinking") {
         onStatus?.("생각하는 중…");
+      } else if (piece.kind === "thinking_delta") {
+        onThinkingDelta?.(piece.text);
       } else if (piece.kind === "tool") {
         onStatus?.(TOOL_STATUS[piece.name] ?? `${piece.name} 실행 중…`);
       } else {

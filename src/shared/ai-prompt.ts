@@ -1,6 +1,7 @@
 import type { AiReference, AiRequest } from "./ai";
 import { draftInstruction, EMPTY_BRIEF, outlineInstruction } from "./draft";
 import { sourcesInstruction, youtubeSection } from "./draft-sources";
+import type { ReviseChunk } from "./revise-parts";
 
 export const SYSTEM_PROMPT = [
   "당신은 한국어 글쓰기 도우미입니다.",
@@ -222,4 +223,92 @@ export function parseRevision(text: string, { streaming = false } = {}): { revis
   const suggestions = listLines(tagged(text, "suggestions"));
   if (revised === null) return { revised: streaming ? "" : text.trim(), notes, suggestions };
   return { revised, notes, suggestions };
+}
+
+function commonReviseHeader(request: AiRequest): string[] {
+  const sections: string[] = [];
+  const rules = request.rules.trim();
+  if (rules) sections.push(`<writing_rules>\n${rules}\n</writing_rules>\n위 글쓰기 룰을 따르세요.`);
+  const references = fitReferences(request.references);
+  if (references.length > 0) {
+    const notes = references.map((ref) => `<note name="${ref.name}">\n${ref.content}\n</note>`).join("\n");
+    sections.push(
+      `<references>\n${notes}\n</references>\n` +
+        "참고 글은 필요할 때만 활용하세요. 참고 글의 내용을 인용하거나 연결할 때는 [[글 이름]] 위키링크로 출처를 표시하고, 참고 글에 없는 사실을 지어내지 마세요.",
+    );
+  }
+  sections.push(`현재 글의 제목: ${request.noteName}`);
+  return sections;
+}
+
+function commonReviseRules(request: AiRequest): string[] {
+  const sections: string[] = [];
+  const own = request.reviseRules?.trim();
+  if (own) sections.push(`<revise_rules>\n${own}\n</revise_rules>\n위 퇴고 기준을 따르세요.`);
+  const note = request.noteReviseRules?.trim();
+  if (note) {
+    sections.push(`<note_revise_rules>\n${note}\n</note_revise_rules>\n이 글에만 적용하는 퇴고 룰이에요. 위 퇴고 기준과 함께 따르고, 서로 부딪히면 이 글의 룰을 따르세요.`);
+  }
+  return sections;
+}
+
+/** 2패스 퇴고 Pass 1: 글 전체를 빠르게 훑고 전체 맥락 브리프와 구조 제안만 뽑는 프롬프트 */
+export function buildReviseBriefPrompt(request: AiRequest, markdown: string): string {
+  const sections = commonReviseHeader(request);
+  sections.push(`<text>\n${clip(markdown, MAX_TEXT_CHARS, "start")}\n</text>`);
+  sections.push(...commonReviseRules(request));
+
+  let instruction =
+    "<text>의 글 전체를 섹션별로 퇴고하기 전에, 전체 맥락을 잡는 짧은 브리프를 작성하세요. 고친 글 전체는 쓰지 마세요.\n" +
+    "출력 형식:\n" +
+    "- <brief>와 </brief> 사이에 다음 항목을 간결하게 4~8줄로 정리합니다:\n" +
+    "  1) 전체 흐름과 핵심 주장 요약\n" +
+    "  2) 앞뒤 숫자·용어·표기 충돌이나 반복 표현 주의사항\n" +
+    "  3) 유지할 문체·톤과 섹션별 퇴고 시 지킬 기준\n" +
+    "- 글 전체 관점에서 직접 고치지 않고 제안만 할 구조적 사항(절 합치기·순서 이동, 제목 후보, 다리 문단 등)은 `- 제안 / 이유` 형식으로 <suggestions>와 </suggestions> 사이에 씁니다. 없으면 비워 둡니다.\n" +
+    "- 생각이나 설명은 태그 밖에 쓰지 않습니다.";
+  const extra = request.instruction.trim();
+  if (extra) instruction += `\n추가 요청: ${extra}`;
+  sections.push(instruction);
+  return sections.join("\n\n");
+}
+
+/** 2패스 퇴고 Pass 2: 전체 목차 + Pass 1 브리프와 함께 한 섹션(청크)만 교정하는 프롬프트 */
+export function buildReviseSectionPrompt(request: AiRequest, outline: string, brief: string, chunk: ReviseChunk, totalChunks: number): string {
+  const sections = commonReviseHeader(request);
+  if (outline.trim()) sections.push(`<outline>\n${outline.trim()}\n</outline>\n전체 글의 목차입니다. 현재 퇴고할 구간의 위치를 참고하세요.`);
+  if (brief.trim()) sections.push(`<brief>\n${brief.trim()}\n</brief>\n글 전체를 미리 읽고 정리한 맥락 브리프입니다. 용어·숫자·문체 일관성을 이 브리프에 맞추세요.`);
+  sections.push(`<text>\n${chunk.text}\n</text>`);
+  sections.push(...commonReviseRules(request));
+
+  const label = chunk.title ? `「${chunk.title}」` : "제목 앞 글";
+  let instruction =
+    `<text>는 전체 글 중 ${chunk.index + 1}/${totalChunks}번째 구간(${label}, L${chunk.startLine}–L${chunk.endLine})입니다. ` +
+    "위 <outline>과 <brief>의 전체 맥락을 지키면서 <text> 구간만 퇴고하세요. 다른 구간의 내용을 새로 쓰거나 붙이지 마세요. " +
+    "글쓴이의 주장·사실·목소리는 바꾸지 말고 새 사실을 지어내지 마세요. 마크다운 서식(제목, 목록, 인용, [[위키링크]], 이미지, 코드 블록)은 그대로 두세요.\n" +
+    "출력 형식:\n" +
+    "- 고친 이 구간의 글만 <revised>와 </revised> 사이에 씁니다.\n" +
+    "- 고친 곳마다 한 줄씩 `- 원문 → 수정 / 이유` 형식으로 <notes>와 </notes> 사이에 씁니다. 원문과 수정은 바뀐 부분과 그 앞뒤 몇 낱말만 짧게 옮기고, 중요한 것부터 최대 12개까지 씁니다.\n" +
+    "- 이 구간에서 직접 고치지 않고 제안만 할 것이 있으면 `- 제안 / 이유` 형식으로 <suggestions>와 </suggestions> 사이에 씁니다. 없으면 비워 둡니다.\n" +
+    "- 생각이나 설명은 태그 밖에 쓰지 않습니다.";
+  const extra = request.instruction.trim();
+  if (extra) instruction += `\n추가 요청: ${extra}`;
+  sections.push(instruction);
+  return sections.join("\n\n");
+}
+
+/** 2패스 Pass 1 응답에서 `<brief>`와 `<suggestions>`를 꺼낸다. */
+export function parseReviseBrief(text: string, { streaming = false } = {}): { brief: string; suggestions: string[] } {
+  const brief = tagged(text, "brief");
+  const suggestions = listLines(tagged(text, "suggestions"));
+  if (brief === null) return { brief: streaming ? "" : text.trim(), suggestions };
+  return { brief, suggestions };
+}
+
+/** 여러 섹션 결과를 기존 parseRevision과 호환되는 단일 태그 형식으로 합친다. */
+export function formatRevisionResult(revised: string, notes: string[], suggestions: string[]): string {
+  const parts = [`<revised>\n${revised}\n</revised>`];
+  if (notes.length > 0) parts.push(`<notes>\n${notes.map((n) => `- ${n}`).join("\n")}\n</notes>`);
+  if (suggestions.length > 0) parts.push(`<suggestions>\n${suggestions.map((s) => `- ${s}`).join("\n")}\n</suggestions>`);
+  return parts.join("\n");
 }

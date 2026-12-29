@@ -87,7 +87,7 @@ function handleEvent(event: AiEvent) {
   else if (event.type === "status") useTemplateRun.setState({ status: event.text });
   else if (event.type === "reset") useTemplateRun.setState({ output: "" });
   else if (event.type === "done") useTemplateRun.setState({ phase: "done", output: tidyTemplateOutput(event.text), status: "" });
-  else useTemplateRun.setState({ phase: "error", error: event.message, status: "" });
+  else if (event.type === "error") useTemplateRun.setState({ phase: "error", error: event.message, status: "" });
 }
 
 /** 메인 프로세스가 보내는 AI 결과 조각을 받는다. 해제 함수를 돌려준다. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AiRequest } from "./ai";
-import { buildUserPrompt, extractContinuation, fitReferences, parseRevision, parseRevisionNote } from "./ai-prompt";
+import { buildReviseBriefPrompt, buildReviseSectionPrompt, buildUserPrompt, extractContinuation, fitReferences, formatRevisionResult, parseReviseBrief, parseRevision, parseRevisionNote } from "./ai-prompt";
 import { EMPTY_BRIEF } from "./draft";
 
 const base: AiRequest = {
@@ -206,5 +206,56 @@ describe("note revise rules in the prompt", () => {
   });
   it("leaves it out when the note has none", () => {
     expect(buildUserPrompt({ ...base, reviseRules: "- 공통", noteReviseRules: "  " })).not.toContain("<note_revise_rules>");
+  });
+});
+
+describe("2패스 퇴고 프롬프트와 파싱", () => {
+  const req: AiRequest = {
+    runId: "r2",
+    task: "revise",
+    rules: "- 존댓말",
+    reviseRules: "- 군더더기 제거",
+    noteName: "긴 글",
+    text: "본문",
+    before: "",
+    instruction: "도입을 간결하게",
+    templatePrompt: "",
+    web: false,
+    groundedOnly: false,
+    references: [],
+  };
+
+  it("Pass 1 브리프 프롬프트는 전체 글과 퇴고 기준을 넣고 고친 글 전체를 쓰지 말라고 지시한다", () => {
+    const prompt = buildReviseBriefPrompt(req, "## 첫째\n\n내용");
+    expect(prompt).toContain("<brief>");
+    expect(prompt).toContain("<revise_rules>\n- 군더더기 제거");
+    expect(prompt).toContain("고친 글 전체는 쓰지 마세요");
+    expect(prompt).toContain("추가 요청: 도입을 간결하게");
+  });
+
+  it("Pass 2 섹션 프롬프트는 목차, 브리프, 현재 섹션 줄 범위를 함께 넣는다", () => {
+    const prompt = buildReviseSectionPrompt(
+      req,
+      "- ## 첫째 (L1–L10)\n- ## 둘째 (L12–L24)  ← 현재 퇴고 구간",
+      "- 전체 흐름 요약",
+      { index: 1, title: "둘째", start: 20, end: 60, startLine: 12, endLine: 24, text: "## 둘째\n\n본문" },
+      2,
+    );
+    expect(prompt).toContain("<outline>");
+    expect(prompt).toContain("<brief>\n- 전체 흐름 요약\n</brief>");
+    expect(prompt).toContain("2/2번째 구간(「둘째」, L12–L24)");
+  });
+
+  it("Pass 1 응답 파싱과 합친 결과 포맷이 parseRevision과 호환된다", () => {
+    expect(parseReviseBrief("생각\n<brief>\n요약입니다.\n</brief>\n<suggestions>\n- 합치기 / 짧음\n</suggestions>")).toEqual({
+      brief: "요약입니다.",
+      suggestions: ["합치기 / 짧음"],
+    });
+    const combined = formatRevisionResult("## 첫째\n\n고친 글", ["원문 → 수정 / 이유"], ["제안 / 이유"]);
+    expect(parseRevision(combined)).toEqual({
+      revised: "## 첫째\n\n고친 글",
+      notes: ["원문 → 수정 / 이유"],
+      suggestions: ["제안 / 이유"],
+    });
   });
 });

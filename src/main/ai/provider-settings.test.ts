@@ -58,4 +58,15 @@ describe("AiSettingsStore", () => {
     await store.set({ ...input, anthropicKey: undefined, provider: "evil" as never });
     expect((await store.get()).provider).toBe("anthropic");
   });
+
+  it("Claude Code CLI 모델을 저장하고, 생략하면 기존 값을 유지한다", async () => {
+    const store = new AiSettingsStore(dir, cipher());
+    expect((await store.get()).claudeModel).toBe("");
+    const saved = await store.set({ ...input, provider: "claude-cli", claudeModel: "  sonnet  ", anthropicKey: undefined });
+    expect(saved.claudeModel).toBe("sonnet");
+    const preserved = await store.set({ ...input, provider: "claude-cli", anthropicKey: undefined });
+    expect(preserved.claudeModel).toBe("sonnet");
+    const reset = await store.set({ ...input, provider: "claude-cli", claudeModel: "", anthropicKey: undefined });
+    expect(reset.claudeModel).toBe("");
+  });
 });

@@ -2,9 +2,8 @@ import { ChevronRight, Plug } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 
-import { AI_PROVIDERS, DEFAULT_ANTHROPIC_MODEL, DEFAULT_OPENAI_BASE_URL, type AiProvider, type AiSettings } from "@shared/ai";
+import { AI_PROVIDERS, CLAUDE_CLI_MODEL_PRESETS, DEFAULT_ANTHROPIC_MODEL, DEFAULT_OPENAI_BASE_URL, type AiProvider, type AiSettings } from "@shared/ai";
 
-import { api } from "@/shared/api/handy-api";
 import { useT } from "@/shared/i18n/locale-store";
 import { Button } from "@/shared/ui/button";
 
@@ -12,6 +11,18 @@ import { useAiStore } from "../model/use-ai-store";
 
 const fieldClass =
   "w-full rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
+const CUSTOM_MODEL = "__custom__";
+
+const CLAUDE_MODEL_LABEL: Record<(typeof CLAUDE_CLI_MODEL_PRESETS)[number], string> = {
+  "": "CLI 기본값",
+  sonnet: "Sonnet (균형)",
+  opus: "Opus (고품질)",
+  haiku: "Haiku (빠름)",
+};
+
+const isClaudePreset = (value: string): value is (typeof CLAUDE_CLI_MODEL_PRESETS)[number] =>
+  (CLAUDE_CLI_MODEL_PRESETS as readonly string[]).includes(value);
 
 const PROVIDER_LABEL: Record<AiProvider, string> = {
   "claude-cli": "Claude Code (내 컴퓨터)",
@@ -34,9 +45,12 @@ export function AiConnection({ inline = false }: { inline?: boolean } = {}) {
   // 설정창과 AI 패널에 함께 떠 있을 수 있으니 라디오 묶음 이름이 겹치지 않게 한다.
   const radioName = useId();
   const status = useAiStore((s) => s.status);
-  const refreshStatus = useAiStore((s) => s.refreshStatus);
-  const [saved, setSaved] = useState<AiSettings | null>(null);
+  const saved = useAiStore((s) => s.settings);
+  const loadSettings = useAiStore((s) => s.loadSettings);
+  const saveSettings = useAiStore((s) => s.saveSettings);
   const [provider, setProvider] = useState<AiProvider>("claude-cli");
+  const [claudeModel, setClaudeModel] = useState("");
+  const [customClaude, setCustomClaude] = useState(false);
   const [anthropicModel, setAnthropicModel] = useState(DEFAULT_ANTHROPIC_MODEL);
   const [openaiBaseUrl, setOpenaiBaseUrl] = useState(DEFAULT_OPENAI_BASE_URL);
   const [openaiModel, setOpenaiModel] = useState("");
@@ -46,8 +60,9 @@ export function AiConnection({ inline = false }: { inline?: boolean } = {}) {
   const [expanded, setExpanded] = useState(false);
 
   const adopt = (settings: AiSettings) => {
-    setSaved(settings);
     setProvider(settings.provider);
+    setClaudeModel(settings.claudeModel);
+    setCustomClaude(settings.claudeModel !== "" && !isClaudePreset(settings.claudeModel));
     setAnthropicModel(settings.anthropicModel);
     setOpenaiBaseUrl(settings.openaiBaseUrl);
     setOpenaiModel(settings.openaiModel);
@@ -56,8 +71,13 @@ export function AiConnection({ inline = false }: { inline?: boolean } = {}) {
   };
 
   useEffect(() => {
-    void api.ai.getSettings().then(adopt).catch(() => {});
-  }, []);
+    void loadSettings();
+  }, [loadSettings]);
+
+  useEffect(() => {
+    if (saved) adopt(saved);
+  }, [saved]);
+
   // 설정이 필요하다는 알림이 뜨면 이 칸을 펼쳐 준다. 그 뒤로는 사용자가 접고 펴는 대로 둔다.
   const setupNeeded = status?.problem === "setup";
   useEffect(() => {
@@ -68,6 +88,7 @@ export function AiConnection({ inline = false }: { inline?: boolean } = {}) {
 
   const dirty =
     provider !== saved.provider ||
+    claudeModel.trim() !== saved.claudeModel ||
     anthropicModel !== saved.anthropicModel ||
     openaiBaseUrl !== saved.openaiBaseUrl ||
     openaiModel !== saved.openaiModel ||
@@ -78,8 +99,9 @@ export function AiConnection({ inline = false }: { inline?: boolean } = {}) {
     setSaving(true);
     try {
       adopt(
-        await api.ai.setSettings({
+        await saveSettings({
           provider,
+          claudeModel: claudeModel.trim(),
           anthropicModel,
           openaiBaseUrl,
           openaiModel,
@@ -88,7 +110,6 @@ export function AiConnection({ inline = false }: { inline?: boolean } = {}) {
           ...extra,
         }),
       );
-      await refreshStatus();
       toast.success(t("AI 연결을 저장했어요."));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
@@ -97,7 +118,13 @@ export function AiConnection({ inline = false }: { inline?: boolean } = {}) {
     }
   };
 
-  const summary = provider === saved.provider ? t(PROVIDER_LABEL[saved.provider]) : `${t(PROVIDER_LABEL[saved.provider])} → ${t(PROVIDER_LABEL[provider])}`;
+  const activeModelSummary = saved.provider === "claude-cli" && saved.claudeModel ? ` · ${saved.claudeModel}` : "";
+  const summary =
+    provider === saved.provider
+      ? `${t(PROVIDER_LABEL[saved.provider])}${activeModelSummary}`
+      : `${t(PROVIDER_LABEL[saved.provider])} → ${t(PROVIDER_LABEL[provider])}`;
+
+  const claudeSelectValue = customClaude ? CUSTOM_MODEL : isClaudePreset(claudeModel) ? claudeModel : CUSTOM_MODEL;
 
   const body = (
     <div className={inline ? "space-y-3" : "mt-2 space-y-3"}>
@@ -110,6 +137,45 @@ export function AiConnection({ inline = false }: { inline?: boolean } = {}) {
         ))}
       </div>
       <p className="text-xs text-muted-foreground">{t(PROVIDER_HINT[provider])}</p>
+
+      {provider === "claude-cli" && (
+        <div className="space-y-2">
+          <label className="block space-y-1 text-xs text-muted-foreground">
+            {t("모델")}
+            <select
+              value={claudeSelectValue}
+              aria-label={t("Claude Code 모델")}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === CUSTOM_MODEL) {
+                  setCustomClaude(true);
+                  if (isClaudePreset(claudeModel)) setClaudeModel("");
+                } else {
+                  setCustomClaude(false);
+                  setClaudeModel(value);
+                }
+              }}
+              className={fieldClass}
+            >
+              {CLAUDE_CLI_MODEL_PRESETS.map((preset) => (
+                <option key={preset || "default"} value={preset}>
+                  {t(CLAUDE_MODEL_LABEL[preset])}
+                </option>
+              ))}
+              <option value={CUSTOM_MODEL}>{t("직접 입력")}</option>
+            </select>
+          </label>
+          {claudeSelectValue === CUSTOM_MODEL && (
+            <input
+              value={claudeModel}
+              onChange={(event) => setClaudeModel(event.target.value)}
+              aria-label={t("Claude Code 모델 직접 입력")}
+              placeholder="claude-sonnet-4-6"
+              className={fieldClass}
+            />
+          )}
+        </div>
+      )}
 
       {provider === "anthropic" && (
         <div className="space-y-2">
