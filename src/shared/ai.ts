@@ -115,6 +115,8 @@ export interface ReviseSectionProgress {
   percent: number;
   /** 이 섹션에서 정리된 고친 점 수 */
   notesCount: number;
+  /** Pass 2에서 이 섹션을 맡은 병렬 워커 슬롯 번호(0부터). 커서 슬롯 연속 이동에 쓴다. */
+  workerId?: number;
 }
 
 export type ReviseTwoPassPhase = "brief" | "sections" | "finalize";

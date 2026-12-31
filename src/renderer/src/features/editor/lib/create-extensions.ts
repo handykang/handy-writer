@@ -17,6 +17,7 @@ import { ImageRow } from "./image-row";
 import { FindReplace } from "./find-replace";
 import { FocusMode, type FocusModeOptions } from "./focus-mode";
 import { FootnoteDef, FootnoteRef } from "./footnote";
+import { ReviseHighlight } from "./revise-highlight";
 import { SlashCommand } from "./slash-command";
 import { SpellCheck, type SpellCheckOptions } from "./spell-check";
 import { TemplateBlock } from "./template-block";
@@ -75,6 +76,7 @@ export function createExtensions({ onTagClick, renderEmbeds = true, spell, focus
     SlashCommand,
     AttachmentDrop,
     FindReplace,
+    ReviseHighlight,
     ...(spell ? [SpellCheck.configure(spell)] : []),
     ...(getTitle ? [TitleEcho.configure({ getTitle })] : []),
     ...(focus ? [FocusMode.configure(focus)] : []),

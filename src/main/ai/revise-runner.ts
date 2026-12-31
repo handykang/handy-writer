@@ -176,10 +176,11 @@ export async function runTwoPassRevise({
     let cursor = 0;
     const workerCount = Math.max(1, Math.min(concurrency, chunks.length));
 
-    const runWorker = async () => {
+    const runWorker = async (workerId: number) => {
       while (cursor < chunks.length && !local.signal.aborted) {
         const i = cursor++;
         const chunk = chunks[i]!;
+        sections[i]!.workerId = workerId;
         sections[i]!.status = "analyzing";
         emitNow();
 
@@ -241,7 +242,7 @@ export async function runTwoPassRevise({
     };
 
     try {
-      await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+      await Promise.all(Array.from({ length: workerCount }, (_, workerId) => runWorker(workerId)));
     } finally {
       signal.removeEventListener("abort", onParentAbort);
     }

@@ -13,12 +13,14 @@ interface NoteTagsProps {
   frontmatter: string;
   getText: () => string;
   onAdd: (tags: string[]) => void;
+  /** 퇴고 중 태그 추가 잠금 */
+  disabled?: boolean;
   /** 줄 끝에 붙일 것 (속성 버튼) */
   children?: ReactNode;
 }
 
 /** 제목 바로 아래의 태그 줄. 누르면 태그 목록으로, `+ 태그`는 기존 태그에서 추천한다. */
-export function NoteTags({ path, frontmatter, getText, onAdd, children }: NoteTagsProps) {
+export function NoteTags({ path, frontmatter, getText, onAdd, disabled = false, children }: NoteTagsProps) {
   const t = useT();
   const indexed = useNoteIndexStore((s) => s.entries.find((e) => e.path === path)?.tags);
   const tags = useMemo(() => {
@@ -40,7 +42,7 @@ export function NoteTags({ path, frontmatter, getText, onAdd, children }: NoteTa
           {tag}
         </button>
       ))}
-      <TagAdder path={path} currentTags={tags} getText={getText} onAdd={onAdd} variant="subtle" />
+      {!disabled && <TagAdder path={path} currentTags={tags} getText={getText} onAdd={onAdd} variant="subtle" />}
       {children}
     </div>
   );

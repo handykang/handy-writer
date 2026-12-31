@@ -53,10 +53,12 @@ const parts = view.getByRole("list", { name: "퇴고할 부분" }).getByRole("ch
 assert((await parts.count()) === 2 && (await parts.nth(1).isChecked()), "제목마다 퇴고할 부분을 고를 수 있고 처음엔 모두 골라져 있다");
 await page.screenshot({ path: path.join(OUT, "revise-setup.png") });
 await view.getByRole("button", { name: "전체 퇴고" }).click();
-// 진행 중에는 지금 어느 단계인지와 걸린 시간을 보여 준다
-const progress = view.getByLabel("퇴고 진행");
+// 진행 중에는 에디터를 가리지 않고 AI 커서 오버레이 + 블록 하이라이트 + 하단 플로팅 HUD를 보여 준다
+const progress = page.getByTestId("revise-floating-hud");
 await progress.waitFor({ timeout: 5000 });
 assert((await progress.locator('[aria-current="step"]').innerText()).includes("글을 읽고 고칠 곳 찾기"), "처음엔 글을 읽는 단계라고 보인다");
+assert((await page.getByTestId("ai-revise-cursor").count()) >= 1, "퇴고 진행 중 에디터 위에 AI 커서가 표시된다");
+assert((await page.locator(".note-prose").getAttribute("contenteditable")) === "false", "퇴고 진행 중에는 에디터 본문 편집이 잠긴다");
 await page.screenshot({ path: path.join(OUT, "revise-progress.png") });
 await view.getByRole("button", { name: /에 적용/ }).waitFor({ timeout: 10000 });
 assert(aiLog().input.includes("<revise_rules>\n- 문장은 40자 안으로 줄인다"), "저장한 퇴고 룰을 AI에 함께 보낸다");
@@ -129,7 +131,7 @@ await partView.getByRole("checkbox", { name: /둘째.*퇴고하기/ }).click();
 assert((await partView.getByRole("button", { name: "고른 1곳 퇴고" }).count()) === 1, "고른 곳 수가 버튼에 보인다");
 await partView.getByLabel("퇴고 추가 요청").fill("도입은 더 짧게");
 await partView.getByRole("button", { name: "고른 1곳 퇴고" }).click();
-await partView.getByRole("progressbar", { name: "고친 글 쓰기" }).waitFor({ timeout: 5000 });
+await page.getByTestId("revise-floating-hud").getByRole("progressbar", { name: "고친 글 쓰기" }).waitFor({ timeout: 5000 });
 assert(true, "고친 글을 쓰는 동안 얼마나 썼는지 막대로 보인다");
 await partView.getByRole("button", { name: /에 적용/ }).waitFor({ timeout: 10000 });
 const partCall = aiLog();
@@ -185,14 +187,25 @@ assert(/L1–L\d+/.test(await longParts.innerText()), "고르기 목록에도 �
 assert((await longView.getByLabel("퇴고 모델").count()) === 1, "퇴고 준비 화면에서 Claude CLI 모델을 빠르게 바꿀 수 있다");
 await longView.getByRole("button", { name: "전체 퇴고" }).click();
 
-const twoPassProgress = longView.getByLabel("퇴고 진행");
-await twoPassProgress.getByRole("list", { name: "섹션별 퇴고 진행" }).waitFor({ timeout: 5000 });
-const sectionList = twoPassProgress.getByRole("list", { name: "섹션별 퇴고 진행" });
-assert((await sectionList.getByRole("listitem").count()) === 4, "2패스 진행 화면에 4개 섹션 목록이 보인다");
-assert(/L1–L\d+/.test(await sectionList.innerText()), "2패스 진행 화면에 원문 줄 범위가 보인다");
-// Pass 2가 도는 중간에 섹션별 실시간 상태와 Pass 1 브리프를 확인한다
-await longView.getByText("문제 제기 → 원인 분석").waitFor({ timeout: 6000 });
+const twoPassHud = page.getByTestId("revise-floating-hud");
+await twoPassHud.waitFor({ timeout: 5000 });
+await page.getByTestId("ai-revise-cursor").first().waitFor({ timeout: 5000 });
+assert((await page.locator(".note-prose").getAttribute("contenteditable")) === "false", "2패스 퇴고 진행 중 에디터가 노출되고 편집이 잠긴다");
+assert((await page.locator(".note-prose .ai-revise-block").count()) >= 1, "2패스 퇴고 진행 중 활성 섹션 블록이 하이라이트된다");
+// Pass 2 진입 후 멀티 커서와 플로팅 HUD 화면을 캡처한다
+await twoPassHud.getByText("섹션별 고치기").waitFor({ timeout: 6000 });
+await sleep(300);
+assert((await page.getByTestId("ai-revise-cursor").count()) >= 2, "Pass 2 병렬 진행 중 2개의 AI 커서가 동시에 표시된다");
 await page.screenshot({ path: path.join(OUT, "revise-two-pass-progress.png") });
+// 상세 보기 드로어에서 기존 4섹션 목록, 줄 범위, Pass 1 브리프를 그대로 확인할 수 있다
+await twoPassHud.getByRole("button", { name: "진행 상세 열기" }).click();
+const detailsDrawer = page.getByTestId("revise-details-drawer");
+const sectionList = detailsDrawer.getByRole("list", { name: "섹션별 퇴고 진행" });
+await sectionList.waitFor({ timeout: 5000 });
+assert((await sectionList.getByRole("listitem").count()) === 4, "2패스 상세 드로어에 4개 섹션 목록이 보인다");
+assert(/L1–L\d+/.test(await sectionList.innerText()), "2패스 상세 드로어에 원문 줄 범위가 보인다");
+await detailsDrawer.getByText("문제 제기 → 원인 분석").waitFor({ timeout: 6000 });
+await page.screenshot({ path: path.join(OUT, "revise-two-pass-details.png") });
 await longView.getByRole("button", { name: /에 적용/ }).waitFor({ timeout: 15000 });
 const twoPassCalls = aiLogs().slice(beforeTwoPassLogs);
 assert(twoPassCalls.length === 5, `긴 글 4섹션 2패스는 Pass 1(1회)+Pass 2(4회)=5회 호출한다 (${twoPassCalls.length}회)`);
@@ -207,8 +220,12 @@ await panel.getByRole("button", { name: /^퇴고/ }).first().click();
 const partialTwoPass = page.getByRole("dialog", { name: "퇴고 결과" });
 await partialTwoPass.getByRole("checkbox", { name: /원인:.*퇴고하기/ }).click();
 await partialTwoPass.getByRole("button", { name: "고른 3곳 퇴고" }).click();
-await partialTwoPass.getByRole("list", { name: "섹션별 퇴고 진행" }).waitFor({ timeout: 5000 });
-assert((await partialTwoPass.getByRole("list", { name: "섹션별 퇴고 진행" }).getByRole("listitem").count()) === 3, "부분 2패스는 고른 3개 섹션만 진행 목록에 표시한다");
+const partialHud = page.getByTestId("revise-floating-hud");
+await partialHud.waitFor({ timeout: 5000 });
+await partialHud.getByRole("button", { name: "진행 상세 열기" }).click();
+const partialDrawer = page.getByTestId("revise-details-drawer");
+await partialDrawer.getByRole("list", { name: "섹션별 퇴고 진행" }).waitFor({ timeout: 5000 });
+assert((await partialDrawer.getByRole("list", { name: "섹션별 퇴고 진행" }).getByRole("listitem").count()) === 3, "부분 2패스는 고른 3개 섹션만 진행 목록에 표시한다");
 await partialTwoPass.getByRole("button", { name: /고른 부분에 적용/ }).waitFor({ timeout: 15000 });
 await partialTwoPass.getByRole("button", { name: /고른 부분에 적용/ }).click();
 await sleep(1200);
@@ -216,17 +233,23 @@ const longAfter = read("긴글.md");
 assert(longAfter.includes("원인: 글이 길어지는 이유\n\n군더더기 표현에 대한 첫 번째 문단입니다. 나는 정말 "), "부분 2패스에서 뺀 섹션은 원문 그대로 보존된다");
 assert(!longAfter.includes("기록 습관에 대한 첫 번째 문단입니다. 나는 정말 "), "부분 2패스에서 고른 섹션은 고쳐져 반영된다");
 
-// 2패스 중지(aiCancel): 진행 중에 중지하면 깔끔하게 멈추고 오류 없이 닫을 수 있다
+// 2패스 중지(aiCancel) + 수동 스크롤 시 따라가기 버튼 노출: 진행 중에 중지하면 깔끔하게 멈추고 편집 잠금이 풀린다
 await page.locator(".note-prose p").first().click();
 await panel.getByRole("button", { name: /^퇴고/ }).first().click();
 const cancelView = page.getByRole("dialog", { name: "퇴고 결과" });
 await cancelView.getByRole("button", { name: "전체 퇴고" }).click();
-await cancelView.getByRole("list", { name: "섹션별 퇴고 진행" }).waitFor({ timeout: 5000 });
-await cancelView.getByRole("button", { name: "중지" }).click();
+const cancelHud = page.getByTestId("revise-floating-hud");
+await cancelHud.waitFor({ timeout: 5000 });
+// 사용자가 수동 휠 스크롤을 하면 자동 추종이 해제되고 따라가기 버튼이 나타난다
+await page.locator("[data-note-scroller]").dispatchEvent("wheel", { deltaY: 160 });
+await cancelHud.getByRole("button", { name: "따라가기" }).waitFor({ timeout: 3000 });
+assert(true, "수동 스크롤 시 자동 추종이 해제되고 따라가기 버튼이 나타난다");
+await cancelHud.getByRole("button", { name: "중지" }).click();
 await cancelView.getByRole("alert").waitFor({ timeout: 5000 });
 assert((await cancelView.getByRole("alert").innerText()).includes("취소"), "2패스 중지 시 취소 상태로 중단된다");
 await cancelView.getByRole("button", { name: "닫기", exact: true }).click();
 await sleep(300);
+assert((await page.locator(".note-prose").getAttribute("contenteditable")) === "true", "퇴고 종료 후 에디터 편집 잠금이 해제된다");
 
 assert(logs.length === 0, `콘솔 오류/경고 없음 ${logs.join(" | ")}`);
 await env.close();

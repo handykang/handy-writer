@@ -22,6 +22,8 @@ import { registerFlusher } from "@/shared/lib/pending-saves";
 import { cn } from "@/shared/lib/utils";
 import { WritingToday } from "@/features/writing-stats/ui/writing-today";
 import { ContinueCard } from "@/features/ai/ui/continue-card";
+import { ReviseCursorLayer, useReviseOverlay } from "@/features/ai/ui/revise-cursor-overlay";
+import { ReviseFloatingHud } from "@/features/ai/ui/revise-floating-hud";
 import { useReadAloudEditor } from "@/features/read-aloud/model/use-read-aloud";
 import { ReadAloudBar } from "@/features/read-aloud/ui/read-aloud";
 
@@ -111,6 +113,9 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
   const editorWidth = useUiStore((s) => s.editorWidth);
   const editorRootRef = useRef<HTMLDivElement>(null);
   const columnRef = useRef<HTMLDivElement>(null);
+  const contentWrapRef = useRef<HTMLDivElement>(null);
+  const reviseActiveRef = useRef(false);
+  const deferredExternalRef = useRef(false);
   const soundGateRef = useRef(createTypingSoundGate());
   // 마우스를 올려 띄운 제안 창은 마우스가 밑줄과 창을 모두 떠나면 잠시 뒤 닫는다.
   const spellCloseRef = useRef<number | undefined>(undefined);
@@ -133,6 +138,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
           isIgnored: (key) => useSpellStore.getState().ignored.includes(key),
           onItems: (items) => useSpellStore.getState().setItems(items),
           onSelect: (target) => {
+            if (reviseActiveRef.current) return;
             cancelSpellClose();
             // 눌러서 연 창은 마우스를 올려 바뀌지 않게 둔다.
             setSpellTarget((prev) => (target.hover && prev && !prev.hover ? prev : target));
@@ -148,7 +154,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
         isResolved: (target) => target.startsWith("#") || useNoteIndexStore.getState().resolve(target) !== null,
         onTagClick: (tag) => useUiStore.getState().showTag(tag),
         getTitle: () => nameRef.current,
-        focus: !isMain ? undefined : { isEnabled: () => useUiStore.getState().focusMode && useUiStore.getState().focusDim },
+        focus: !isMain ? undefined : { isEnabled: () => useUiStore.getState().focusMode && useUiStore.getState().focusDim && !reviseActiveRef.current },
       }),
     [],
   );
@@ -480,12 +486,34 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
   // 타자기 조명 모드: 하단 레일 램프가 커서를 따라 이동하고 줄을 레일 위로 고정한다.
   const lampMode = useUiStore((state) => state.typewriterLampMode && state.view === "editor" && isMain);
   const lampFont = useUiStore((state) => state.typewriterLampFont);
-  useTypewriterLamp({ editor, enabled: lampMode, rootRef: editorRootRef, columnRef });
+  // 퇴고 진행 중: 에디터를 노출한 채 AI 커서 오버레이·블록 하이라이트·플로팅 HUD를 연결한다.
+  const reviseOverlay = useReviseOverlay({
+    editor,
+    path,
+    isMain,
+    columnRef,
+    contentRef: contentWrapRef,
+    lampMode,
+  });
+  reviseActiveRef.current = reviseOverlay.active;
+
+  // 퇴고 중에는 본문 편집과 팝오버를 잠궈 퇴고 스냅샷이 틀어지지 않게 보호한다.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    editor.setEditable(!reviseOverlay.active);
+    if (reviseOverlay.active) {
+      setSpellTarget(null);
+      setBlockMenu(null);
+      setImageMenu(null);
+    }
+  }, [editor, reviseOverlay.active]);
+
+  useTypewriterLamp({ editor, enabled: lampMode && !reviseOverlay.active, rootRef: editorRootRef, columnRef });
   useEffect(() => {
     if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(FOCUS_REFRESH, true));
-  }, [editor, focusMode, focusDim]);
+  }, [editor, focusMode, focusDim, reviseOverlay.active]);
   useEffect(() => {
-    if (!editor || !focusMode || !typewriter) return;
+    if (!editor || !focusMode || !typewriter || reviseOverlay.active) return;
     let frame = 0;
     const center = () => {
       frame = 0;
@@ -562,7 +590,14 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
   // 다른 프로그램(Obsidian, git 등)이 같은 파일을 바꿨을 때 반영
   const externalChange = useWorkspaceStore((state) => state.externalChange);
   useEffect(() => {
-    if (!editor || !externalChange?.paths.includes(path)) return;
+    const matched = Boolean(externalChange?.paths.includes(path));
+    if (!editor || (!matched && !deferredExternalRef.current)) return;
+    // 퇴고 진행 중에는 원문 스냅샷이 어긋나지 않도록 외부 변경 자동 덮어쓰기를 보류한다.
+    if (reviseOverlay.active) {
+      if (matched) deferredExternalRef.current = true;
+      return;
+    }
+    deferredExternalRef.current = false;
     let cancelled = false;
     api.notes
       .read(path)
@@ -592,7 +627,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
     return () => {
       cancelled = true;
     };
-  }, [editor, externalChange, path]);
+  }, [editor, externalChange, path, reviseOverlay.active]);
 
   // 스크롤하면 목차에 지금 읽고 있는 제목을 표시한다 (한 프레임에 한 번만 계산).
   const scrollFrame = useRef<number | null>(null);
@@ -636,34 +671,38 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
         >
           {!lampMode && <EditorWidthHandles columnRef={columnRef} />}
           <div className={cn(lampMode && "opacity-35 transition-opacity focus-within:opacity-100 hover:opacity-100")}>
-            <NoteTitle path={path} name={name} onEnter={focusBodyStart} />
+            <NoteTitle path={path} name={name} onEnter={focusBodyStart} disabled={reviseOverlay.active} />
           </div>
           {/* 집중·타자기 조명 모드에서는 태그·속성을 숨기고, 마우스를 올리면 보인다. */}
           <div className={cn((focusMode || lampMode) && "opacity-0 transition-opacity focus-within:opacity-100 hover:opacity-100")}>
-          <NoteTags path={path} frontmatter={frontmatter} getText={() => editor.getText({ blockSeparator: "\n\n" })} onAdd={(tags) => addTagsRef.current(tags)}>
+          <NoteTags path={path} frontmatter={frontmatter} getText={() => editor.getText({ blockSeparator: "\n\n" })} onAdd={(tags) => addTagsRef.current(tags)} disabled={reviseOverlay.active}>
             <PropertiesToggle frontmatter={frontmatter} open={propertiesOpen} onToggle={toggleProperties} />
           </NoteTags>
-          {propertiesOpen && <NoteProperties frontmatter={frontmatter} onChange={changeFrontmatter} />}
+          {propertiesOpen && <NoteProperties frontmatter={frontmatter} onChange={changeFrontmatter} disabled={reviseOverlay.active} />}
           </div>
-          <div className="relative mt-6" onContextMenu={openImageMenu}>
-            <DragHandle
-              editor={editor}
-              onNodeChange={({ node, pos }) => {
-                handleTarget.current = node ? { node, pos } : null;
-              }}
-            >
-              <button type="button" tabIndex={-1} aria-label={t("블록 메뉴")} aria-haspopup="menu" aria-keyshortcuts="Control+Alt+/" className="block-handle" title={t("끌어서 옮기기 · 눌러서 블록 종류 바꾸기")} onClick={openBlockMenu}>
-                <GripVertical className="size-4" />
-              </button>
-            </DragHandle>
+          <div ref={contentWrapRef} className="relative mt-6" onContextMenu={reviseOverlay.active ? undefined : openImageMenu}>
+            {!reviseOverlay.active && (
+              <DragHandle
+                editor={editor}
+                onNodeChange={({ node, pos }) => {
+                  handleTarget.current = node ? { node, pos } : null;
+                }}
+              >
+                <button type="button" tabIndex={-1} aria-label={t("블록 메뉴")} aria-haspopup="menu" aria-keyshortcuts="Control+Alt+/" className="block-handle" title={t("끌어서 옮기기 · 눌러서 블록 종류 바꾸기")} onClick={openBlockMenu}>
+                  <GripVertical className="size-4" />
+                </button>
+              </DragHandle>
+            )}
             <NotePathContext.Provider value={path}>
               <EditorContent editor={editor} />
             </NotePathContext.Provider>
+            {reviseOverlay.active && <ReviseCursorLayer cursors={reviseOverlay.cursors} />}
             {pageBreaksShown && <PageBreakMarkers estimate={pages} />}
           </div>
         </div>
       </div>
       {lampMode && <TypewriterLampForeground />}
+      {reviseOverlay.active && <ReviseFloatingHud overlay={reviseOverlay} lampMode={lampMode} />}
       <BubbleToolbar editor={editor} ai={isMain} />
       <ImageRowBar editor={editor} />
       {!lampMode && <ScrollPeek editor={editor} noteName={name} columnRef={columnRef} isMain={isMain} findOpen={findOpen} />}
@@ -680,7 +719,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
       <TableMenu editor={editor} />
       {isMain && editor && <ContinueCard editor={editor} path={path} />}
       {isMain && <ReadAloudBar />}
-      {spellTarget && (
+      {spellTarget && !reviseOverlay.active && (
         <SpellPopover
           target={spellTarget}
           onApply={applySpell}
