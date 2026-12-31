@@ -1,5 +1,6 @@
 import { reviseProgress } from "@shared/revise-parts";
 import type { Editor } from "@tiptap/core";
+import { PenLine, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -20,10 +21,12 @@ import { cn } from "@/shared/lib/utils";
 import { useAiStore } from "../model/use-ai-store";
 
 export type CursorTone = "brief" | "worker-0" | "worker-1" | "single";
+export type CursorMode = "search" | "pen";
 
 export interface ActiveCursorVisual {
   id: string;
   tone: CursorTone;
+  mode: CursorMode;
   label: string;
   detail: string;
   sectionTitle: string;
@@ -35,6 +38,7 @@ export interface ActiveCursorVisual {
 export interface OffscreenCursorBadge {
   id: string;
   tone: CursorTone;
+  mode: CursorMode;
   label: string;
   detail: string;
   sectionTitle: string;
@@ -55,6 +59,7 @@ export interface ReviseOverlayState {
 interface CursorPlan {
   id: string;
   tone: CursorTone;
+  mode: CursorMode;
   label: string;
   detail: string;
   sectionTitle: string;
@@ -168,6 +173,7 @@ export function useReviseOverlay({
         plans.push({
           id: "brief",
           tone: "brief",
+          mode: "search",
           label: t("문맥"),
           detail: t("훑는 중"),
           sectionTitle: targetSec?.title || t("전체 맥락 브리프"),
@@ -204,9 +210,11 @@ export function useReviseOverlay({
 
           const label = multi ? (normalizedSlot === 0 ? t("퇴고 1") : t("퇴고 2")) : t("퇴고");
           const detail = section.status === "analyzing" ? t("분석 중") : `${section.percent}%`;
+          const mode: CursorMode = section.status === "analyzing" ? "search" : "pen";
           plans.push({
             id: `worker-${normalizedSlot}`,
             tone,
+            mode,
             label,
             detail,
             sectionTitle: section.title || t("제목 앞 글"),
@@ -224,6 +232,7 @@ export function useReviseOverlay({
           plans.push({
             id: "brief",
             tone: "brief",
+            mode: "pen",
             label: t("문맥"),
             detail: t("정리 중"),
             sectionTitle: last.title || t("제목 앞 글"),
@@ -245,6 +254,7 @@ export function useReviseOverlay({
         plans.push({
           id: "brief",
           tone: "brief",
+          mode: "pen",
           label: t("문맥"),
           detail: t("정리 중"),
           sectionTitle: last?.title || t("고친 점·제안 정리"),
@@ -268,9 +278,11 @@ export function useReviseOverlay({
         highlights.push({ pos: b.pos, endPos: b.endPos, tone: "single", active: i === activeIdx });
       }
       const detail = p.stage === "reading" ? t("분석 중") : p.stage === "writing" ? `${p.percent}%` : t("정리 중");
+      const mode: CursorMode = p.stage === "reading" ? "search" : "pen";
       plans.push({
         id: "single",
         tone: "single",
+        mode,
         label: t("퇴고"),
         detail,
         sectionTitle: run.context.hasSelection ? t("선택 부분") : t("본문 전체"),
@@ -341,17 +353,20 @@ export function useReviseOverlay({
         const { rect, entry } = resolved;
         targetRects.set(plan.id, { rect, sectionIndex: plan.sectionIndex, blockPos: entry.pos });
 
-        // 블록 내 가로/세로 위치를 진행률에 따라 부드럽게 이동 (오른쪽 경계 밖으로 나가지 않게 클램프)
-        const maxX = Math.max(8, wrapperRect.width - 138);
+        // 활성 블록의 상단 가장자리 위를 따라 부드럽게 이동해 본문·제목 글자를 가리지 않게 배치한다.
+        const maxX = Math.max(8, wrapperRect.width - 156);
         const relLeft = Math.max(8, rect.left - wrapperRect.left);
-        const sweep = ((plan.percent % 25) / 25) * Math.min(180, wrapperRect.width * 0.3);
-        const x = Math.min(maxX, relLeft + 10 + sweep);
-        const intraY = Math.min(Math.max(0, rect.height - 20), Math.floor((plan.percent % 34) / 34 * Math.max(0, rect.height - 24)));
-        const y = Math.max(0, rect.top - wrapperRect.top + 4 + intraY);
+        const x = entry.isHeading
+          ? maxX
+          : Math.min(maxX, relLeft + 12 + ((plan.percent % 100) / 100) * Math.max(0, maxX - relLeft - 12));
+        const y = entry.isHeading
+          ? Math.max(0, rect.top - wrapperRect.top + Math.max(0, (rect.height - 28) / 2))
+          : Math.max(-14, rect.top - wrapperRect.top - 14);
 
         nextCursors.push({
           id: plan.id,
           tone: plan.tone,
+          mode: plan.mode,
           label: plan.label,
           detail: plan.detail,
           sectionTitle: plan.sectionTitle,
@@ -363,6 +378,7 @@ export function useReviseOverlay({
         const badge: OffscreenCursorBadge = {
           id: plan.id,
           tone: plan.tone,
+          mode: plan.mode,
           label: plan.label,
           detail: plan.detail,
           sectionTitle: plan.sectionTitle,
@@ -532,8 +548,9 @@ const TONE_CLASS: Record<CursorTone, string> = {
 };
 
 /**
- * 에디터 본문 래퍼(columnRef 내부)에 절대 배치되는 Figma/readray 스타일 AI 커서 레이어.
- * 스크롤과 함께 문서에 자연스럽게 붙어 다니며, transform: translate3d로 부드럽게 이동한다.
+ * 에디터 본문 래퍼(columnRef 내부)에 절대 배치되는 AI 퇴고 상태 배지 레이어.
+ * 실제 OS 마우스 포인터와 구분되도록 단계별 아이콘(읽기·분석=돋보기, 수정·작성=펜)과 역할 배지를 표시하며,
+ * 스크롤과 함께 문서에 자연스럽게 붙어 다니고 transform: translate3d로 부드럽게 이동한다.
  */
 export function ReviseCursorLayer({ cursors }: { cursors: readonly ActiveCursorVisual[] }) {
   const t = useT();
@@ -541,38 +558,37 @@ export function ReviseCursorLayer({ cursors }: { cursors: readonly ActiveCursorV
 
   return (
     <div aria-label={t("AI 퇴고 커서")} aria-live="polite" className="pointer-events-none absolute inset-0 z-15 overflow-visible select-none">
-      {cursors.map((cursor) => (
-        <div
-          key={cursor.id}
-          data-testid="ai-revise-cursor"
-          data-cursor-id={cursor.id}
-          data-cursor-tone={cursor.tone}
-          style={{ transform: `translate3d(${Math.round(cursor.x)}px, ${Math.round(cursor.y)}px, 0)` }}
-          className={cn("ai-revise-cursor absolute top-0 left-0", TONE_CLASS[cursor.tone])}
-        >
-          <svg
-            aria-hidden="true"
-            width="16"
-            height="18"
-            viewBox="0 0 16 18"
-            fill="none"
-            className="ai-revise-pointer block drop-shadow-[0_1.5px_2.5px_rgb(0_0_0/0.28)]"
+      {cursors.map((cursor) => {
+        const Icon = cursor.mode === "search" ? Search : PenLine;
+        return (
+          <div
+            key={cursor.id}
+            data-testid="ai-revise-cursor"
+            data-cursor-id={cursor.id}
+            data-cursor-tone={cursor.tone}
+            data-cursor-mode={cursor.mode}
+            style={{ transform: `translate3d(${Math.round(cursor.x)}px, ${Math.round(cursor.y)}px, 0)` }}
+            className={cn("ai-revise-cursor absolute top-0 left-0", TONE_CLASS[cursor.tone])}
           >
-            <path
-              d="M1.5 1.2L14.2 8.2L8.4 9.9L6 15.6L1.5 1.2Z"
-              fill="var(--cursor-color)"
-              stroke="white"
-              strokeWidth="1.4"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <span className="ai-revise-badge ml-2.5 -mt-1 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] leading-tight font-medium whitespace-nowrap text-white shadow-md">
-            <span aria-hidden="true" className="ai-revise-pulse size-1.5 rounded-full bg-white/90" />
-            <span>{cursor.label}</span>
-            {cursor.detail && <span className="opacity-85 tabular-nums">{cursor.detail}</span>}
-          </span>
-        </div>
-      ))}
+            <div className="ai-revise-badge inline-flex items-center gap-1.5 rounded-full py-1 pr-2.5 pl-1 text-[11px] leading-tight font-medium whitespace-nowrap text-white">
+              <span
+                aria-hidden="true"
+                className="flex size-5 shrink-0 items-center justify-center rounded-full bg-white/22 shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]"
+              >
+                <Icon
+                  className={cn(
+                    "size-3 shrink-0 stroke-[2.25]",
+                    cursor.mode === "search" ? "ai-revise-icon-search" : "ai-revise-icon-pen",
+                  )}
+                />
+              </span>
+              <span>{cursor.label}</span>
+              {cursor.detail && <span className="opacity-90 tabular-nums">{cursor.detail}</span>}
+              <span aria-hidden="true" className="ai-revise-pulse size-1.5 shrink-0 rounded-full bg-white/90" />
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

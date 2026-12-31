@@ -1,5 +1,5 @@
 import { reviseProgress } from "@shared/revise-parts";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Loader2, LocateFixed, Lock, Square } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Loader2, LocateFixed, Lock, PenLine, Search, Square } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useT } from "@/shared/i18n/locale-store";
@@ -10,11 +10,11 @@ import { useAiStore } from "../model/use-ai-store";
 import type { CursorTone, OffscreenCursorBadge, ReviseOverlayState } from "./revise-cursor-overlay";
 import { computeTwoPassOverallPercent, formatElapsed, ReviseProgressDetails, STAGES, TWO_PASS_STAGES } from "./revise-progress-details";
 
-const BADGE_DOT: Record<CursorTone, string> = {
-  brief: "bg-[var(--revise-brief)]",
-  "worker-0": "bg-[var(--revise-worker-0)]",
-  "worker-1": "bg-[var(--revise-worker-1)]",
-  single: "bg-[var(--revise-single)]",
+const BADGE_ICON_COLOR: Record<CursorTone, string> = {
+  brief: "text-[var(--revise-brief)]",
+  "worker-0": "text-[var(--revise-worker-0)]",
+  "worker-1": "text-[var(--revise-worker-1)]",
+  single: "text-[var(--revise-single)]",
 };
 
 function OffscreenPill({
@@ -27,7 +27,8 @@ function OffscreenPill({
   onClick: () => void;
 }) {
   const t = useT();
-  const Icon = direction === "up" ? ArrowUp : ArrowDown;
+  const ArrowIcon = direction === "up" ? ArrowUp : ArrowDown;
+  const ModeIcon = badge.mode === "search" ? Search : PenLine;
   return (
     <button
       type="button"
@@ -36,8 +37,8 @@ function OffscreenPill({
       onClick={onClick}
       className="pointer-events-auto inline-flex max-w-64 items-center gap-1.5 rounded-full border bg-card/95 px-2.5 py-1 text-xs font-medium text-foreground shadow-md backdrop-blur-md transition-colors hover:bg-accent"
     >
-      <Icon className="size-3 shrink-0 text-muted-foreground" />
-      <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", BADGE_DOT[badge.tone])} />
+      <ArrowIcon className="size-3 shrink-0 text-muted-foreground" />
+      <ModeIcon aria-hidden="true" className={cn("size-3 shrink-0 stroke-[2.25]", BADGE_ICON_COLOR[badge.tone])} />
       <span className="shrink-0">{badge.label}</span>
       {badge.sectionTitle && <span className="min-w-0 truncate text-muted-foreground">· {badge.sectionTitle}</span>}
       {badge.detail && <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{badge.detail}</span>}

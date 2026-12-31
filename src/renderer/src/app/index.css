@@ -724,7 +724,7 @@
   width: 3px;
   border-radius: 9999px;
   background: color-mix(in oklch, var(--revise-accent) 75%, transparent);
-  transition: background-color 240ms ease, opacity 240ms ease;
+  transition: opacity 200ms ease;
 }
 .note-prose .ai-revise-brief { --revise-accent: var(--revise-brief); }
 .note-prose .ai-revise-worker-0 { --revise-accent: var(--revise-worker-0); }
@@ -779,7 +779,32 @@
 .ai-cursor-single { --cursor-color: var(--revise-single); }
 .ai-revise-badge {
   background: var(--cursor-color);
-  box-shadow: 0 3px 10px -2px color-mix(in oklch, var(--cursor-color) 45%, rgb(0 0 0 / 0.35)), 0 0 0 1px rgb(255 255 255 / 0.25) inset;
+  box-shadow:
+    0 4px 12px -2px color-mix(in oklch, var(--cursor-color) 42%, rgb(0 0 0 / 0.3)),
+    0 0 0 1.5px color-mix(in oklch, var(--background) 90%, transparent),
+    0 1px 0 rgb(255 255 255 / 0.24) inset;
+}
+.dark .ai-revise-badge {
+  box-shadow:
+    0 4px 14px -2px color-mix(in oklch, var(--cursor-color) 45%, rgb(0 0 0 / 0.55)),
+    0 0 0 1.5px color-mix(in oklch, var(--background) 78%, rgb(255 255 255 / 0.2)),
+    0 1px 0 rgb(255 255 255 / 0.22) inset;
+}
+.ai-revise-icon-search {
+  animation: ai-revise-search-scan 2.2s ease-in-out infinite;
+}
+.ai-revise-icon-pen {
+  transform-origin: 25% 85%;
+  animation: ai-revise-pen-write 1.3s ease-in-out infinite;
+}
+@keyframes ai-revise-search-scan {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(0.75px, -0.5px) scale(1.06); }
+}
+@keyframes ai-revise-pen-write {
+  0%, 100% { transform: rotate(0deg); }
+  35% { transform: rotate(-10deg) translateY(-0.5px); }
+  70% { transform: rotate(5deg); }
 }
 .ai-revise-pulse {
   animation: ai-revise-dot 1.4s ease-in-out infinite;
@@ -794,7 +819,9 @@
   .note-prose .ai-revise-block::before {
     transition: none;
   }
-  .ai-revise-pulse {
+  .ai-revise-pulse,
+  .ai-revise-icon-search,
+  .ai-revise-icon-pen {
     animation: none;
   }
 }

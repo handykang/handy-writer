@@ -58,6 +58,7 @@ const progress = page.getByTestId("revise-floating-hud");
 await progress.waitFor({ timeout: 5000 });
 assert((await progress.locator('[aria-current="step"]').innerText()).includes("글을 읽고 고칠 곳 찾기"), "처음엔 글을 읽는 단계라고 보인다");
 assert((await page.getByTestId("ai-revise-cursor").count()) >= 1, "퇴고 진행 중 에디터 위에 AI 커서가 표시된다");
+assert((await page.getByTestId("ai-revise-cursor").first().getAttribute("data-cursor-mode")) === "search", "읽기·분석 단계에서는 돋보기 아이콘 배지가 표시된다");
 assert((await page.locator(".note-prose").getAttribute("contenteditable")) === "false", "퇴고 진행 중에는 에디터 본문 편집이 잠긴다");
 await page.screenshot({ path: path.join(OUT, "revise-progress.png") });
 await view.getByRole("button", { name: /에 적용/ }).waitFor({ timeout: 10000 });
@@ -192,10 +193,13 @@ await twoPassHud.waitFor({ timeout: 5000 });
 await page.getByTestId("ai-revise-cursor").first().waitFor({ timeout: 5000 });
 assert((await page.locator(".note-prose").getAttribute("contenteditable")) === "false", "2패스 퇴고 진행 중 에디터가 노출되고 편집이 잠긴다");
 assert((await page.locator(".note-prose .ai-revise-block").count()) >= 1, "2패스 퇴고 진행 중 활성 섹션 블록이 하이라이트된다");
-// Pass 2 진입 후 멀티 커서와 플로팅 HUD 화면을 캡처한다
+assert((await page.getByTestId("ai-revise-cursor").first().getAttribute("data-cursor-mode")) === "search", "Pass 1 문맥 분석 단계에서는 돋보기 아이콘 배지가 표시된다");
+await page.screenshot({ path: path.join(OUT, "revise-two-pass-brief.png") });
+// Pass 2 진입 후 멀티 커서(펜 아이콘)와 플로팅 HUD 화면을 캡처한다
 await twoPassHud.getByText("섹션별 고치기").waitFor({ timeout: 6000 });
-await sleep(300);
+await page.locator('[data-testid="ai-revise-cursor"][data-cursor-mode="pen"]').first().waitFor({ timeout: 6000 });
 assert((await page.getByTestId("ai-revise-cursor").count()) >= 2, "Pass 2 병렬 진행 중 2개의 AI 커서가 동시에 표시된다");
+assert((await page.locator('[data-testid="ai-revise-cursor"][data-cursor-mode="pen"]').count()) >= 1, "Pass 2 고쳐 쓰기 단계에서는 펜 아이콘 배지가 표시된다");
 await page.screenshot({ path: path.join(OUT, "revise-two-pass-progress.png") });
 // 상세 보기 드로어에서 기존 4섹션 목록, 줄 범위, Pass 1 브리프를 그대로 확인할 수 있다
 await twoPassHud.getByRole("button", { name: "진행 상세 열기" }).click();
