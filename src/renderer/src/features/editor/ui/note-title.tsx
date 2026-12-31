@@ -8,10 +8,12 @@ interface NoteTitleProps {
   name: string;
   /** 제목 입력에서 Enter를 누르면 본문으로 포커스를 넘긴다. */
   onEnter: () => void;
+  /** 퇴고 중 편집 잠금 */
+  disabled?: boolean;
 }
 
 /** 글 제목은 곧 파일 이름이다. 입력을 마치면 파일 이름을 바꾼다. */
-export function NoteTitle({ path, name, onEnter }: NoteTitleProps) {
+export function NoteTitle({ path, name, onEnter, disabled = false }: NoteTitleProps) {
   const t = useT();
   const renameNote = useWorkspaceStore((state) => state.renameNote);
   const [value, setValue] = useState(name);
@@ -36,6 +38,7 @@ export function NoteTitle({ path, name, onEnter }: NoteTitleProps) {
   }, []);
 
   const commit = async () => {
+    if (disabled) return;
     const next = value.trim();
     if (!next || next === name) {
       setValue(name);
@@ -49,10 +52,13 @@ export function NoteTitle({ path, name, onEnter }: NoteTitleProps) {
       ref={ref}
       rows={1}
       value={value}
+      readOnly={disabled}
+      aria-readonly={disabled || undefined}
       // 붙여 넣은 줄바꿈은 빈칸으로 (파일 이름이라 한 줄)
-      onChange={(event) => setValue(event.target.value.replace(/\r?\n/g, " "))}
+      onChange={(event) => { if (!disabled) setValue(event.target.value.replace(/\r?\n/g, " ")); }}
       onBlur={() => void commit()}
       onKeyDown={(event) => {
+        if (disabled) return;
         if (event.key === "Enter" && !event.nativeEvent.isComposing) {
           event.preventDefault();
           onEnter();

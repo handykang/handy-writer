@@ -112,7 +112,7 @@ function KeyInput({ name, onRename }: { name: string; onRename: (next: string) =
 }
 
 /** 제목 아래의 속성 표. frontmatter의 항목을 보고, 고치고, 더하고, 지운다. */
-export function NoteProperties({ frontmatter, onChange }: { frontmatter: string; onChange: (next: string) => void }) {
+export function NoteProperties({ frontmatter, onChange, disabled = false }: { frontmatter: string; onChange: (next: string) => void; disabled?: boolean }) {
   const t = useT();
   const props = useMemo(() => visibleProps(frontmatter), [frontmatter]);
   const [adding, setAdding] = useState(false);
@@ -125,6 +125,7 @@ export function NoteProperties({ frontmatter, onChange }: { frontmatter: string;
   }, [adding]);
 
   const apply = (change: () => string) => {
+    if (disabled) return;
     try {
       const next = change();
       if (next !== frontmatter) onChange(next);
@@ -152,7 +153,12 @@ export function NoteProperties({ frontmatter, onChange }: { frontmatter: string;
   }
 
   return (
-    <div role="group" aria-label={t("글 속성")} className="mt-2 rounded-lg border bg-card/50 p-1.5 text-sm">
+    <div
+      role="group"
+      aria-label={t("글 속성")}
+      aria-disabled={disabled || undefined}
+      className={cn("mt-2 rounded-lg border bg-card/50 p-1.5 text-sm", disabled && "pointer-events-none opacity-80")}
+    >
       {props.length === 0 && !adding && <p className="px-1.5 py-1 text-xs text-muted-foreground">{t("속성이 없어요. 날짜, 상태, 출처 같은 정보를 더해 보세요.")}</p>}
       {props.map((prop) => (
         <div key={prop.key} className="group grid grid-cols-[minmax(5rem,9rem)_1fr_auto] items-center gap-1">

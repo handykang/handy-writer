@@ -79,6 +79,8 @@ describe("runTwoPassRevise", () => {
     const last = snapshots[snapshots.length - 1]!;
     expect(last.phase).toBe("finalize");
     expect(last.sections.every((sec) => sec.status === "done" && sec.percent === 100)).toBe(true);
+    expect(last.sections.every((sec) => sec.workerId === 0 || sec.workerId === 1)).toBe(true);
+    expect(new Set(last.sections.map((sec) => sec.workerId))).toEqual(new Set([0, 1]));
     expect(last.sections.map((sec) => [sec.startLine, sec.endLine])).toEqual([
       [1, 3],
       [5, 7],

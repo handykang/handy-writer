@@ -21,6 +21,11 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
+  --revise-brief: oklch(0.54 0.22 285);
+  --revise-worker-0: oklch(0.54 0.17 160);
+  --revise-worker-1: oklch(0.54 0.19 250);
+  --revise-single: oklch(0.54 0.17 160);
+  --revise-done: oklch(0.58 0.15 160);
 }
 
 .dark {
@@ -40,6 +45,11 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
+  --revise-brief: oklch(0.68 0.19 285);
+  --revise-worker-0: oklch(0.68 0.16 160);
+  --revise-worker-1: oklch(0.68 0.17 250);
+  --revise-single: oklch(0.68 0.16 160);
+  --revise-done: oklch(0.66 0.14 160);
 }
 
 @theme inline {
@@ -692,3 +702,126 @@
 /* 본문 첫 제목이 글 제목과 같으면 위쪽 제목이 대신하므로 숨긴다 (파일은 그대로) */
 .note-prose > h1.title-echo:first-child { display: none; }
 .note-prose > h1.title-echo:first-child + * { margin-top: 0; }
+
+/* ---------- AI 퇴고 실시간 커서 오버레이 & 블록 하이라이트 ---------- */
+.note-prose .ai-revise-block {
+  --revise-accent: var(--revise-single);
+  position: relative;
+  border-radius: 4px;
+  background: color-mix(in oklch, var(--revise-accent) 7%, transparent);
+  box-shadow:
+    -8px 0 0 color-mix(in oklch, var(--revise-accent) 7%, transparent),
+    8px 0 0 color-mix(in oklch, var(--revise-accent) 7%, transparent);
+  opacity: 1;
+  transition: background-color 240ms ease, box-shadow 240ms ease;
+}
+.note-prose .ai-revise-block::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: -13px;
+  width: 3px;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--revise-accent) 75%, transparent);
+  transition: opacity 200ms ease;
+}
+.note-prose .ai-revise-brief { --revise-accent: var(--revise-brief); }
+.note-prose .ai-revise-worker-0 { --revise-accent: var(--revise-worker-0); }
+.note-prose .ai-revise-worker-1 { --revise-accent: var(--revise-worker-1); }
+.note-prose .ai-revise-single { --revise-accent: var(--revise-single); }
+.note-prose .ai-revise-done {
+  --revise-accent: var(--revise-done);
+  background: color-mix(in oklch, var(--revise-accent) 4%, transparent);
+  box-shadow:
+    -8px 0 0 color-mix(in oklch, var(--revise-accent) 4%, transparent),
+    8px 0 0 color-mix(in oklch, var(--revise-accent) 4%, transparent);
+}
+.note-prose .ai-revise-done::before {
+  background: color-mix(in oklch, var(--revise-accent) 42%, transparent);
+}
+.note-prose .ai-revise-block.ai-revise-active {
+  background: color-mix(in oklch, var(--revise-accent) 14%, transparent);
+  box-shadow:
+    -8px 0 0 color-mix(in oklch, var(--revise-accent) 14%, transparent),
+    8px 0 0 color-mix(in oklch, var(--revise-accent) 14%, transparent);
+}
+.note-prose .ai-revise-block.ai-revise-active::before {
+  background: var(--revise-accent);
+}
+.dark .note-prose .ai-revise-block {
+  background: color-mix(in oklch, var(--revise-accent) 12%, transparent);
+  box-shadow:
+    -8px 0 0 color-mix(in oklch, var(--revise-accent) 12%, transparent),
+    8px 0 0 color-mix(in oklch, var(--revise-accent) 12%, transparent);
+}
+.dark .note-prose .ai-revise-done {
+  background: color-mix(in oklch, var(--revise-accent) 6%, transparent);
+  box-shadow:
+    -8px 0 0 color-mix(in oklch, var(--revise-accent) 6%, transparent),
+    8px 0 0 color-mix(in oklch, var(--revise-accent) 6%, transparent);
+}
+.dark .note-prose .ai-revise-block.ai-revise-active {
+  background: color-mix(in oklch, var(--revise-accent) 20%, transparent);
+  box-shadow:
+    -8px 0 0 color-mix(in oklch, var(--revise-accent) 20%, transparent),
+    8px 0 0 color-mix(in oklch, var(--revise-accent) 20%, transparent);
+}
+
+.ai-revise-cursor {
+  --cursor-color: var(--revise-single);
+  will-change: transform;
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+}
+.ai-cursor-brief { --cursor-color: var(--revise-brief); }
+.ai-cursor-worker-0 { --cursor-color: var(--revise-worker-0); }
+.ai-cursor-worker-1 { --cursor-color: var(--revise-worker-1); }
+.ai-cursor-single { --cursor-color: var(--revise-single); }
+.ai-revise-badge {
+  background: var(--cursor-color);
+  box-shadow:
+    0 4px 12px -2px color-mix(in oklch, var(--cursor-color) 42%, rgb(0 0 0 / 0.3)),
+    0 0 0 1.5px color-mix(in oklch, var(--background) 90%, transparent),
+    0 1px 0 rgb(255 255 255 / 0.24) inset;
+}
+.dark .ai-revise-badge {
+  box-shadow:
+    0 4px 14px -2px color-mix(in oklch, var(--cursor-color) 45%, rgb(0 0 0 / 0.55)),
+    0 0 0 1.5px color-mix(in oklch, var(--background) 78%, rgb(255 255 255 / 0.2)),
+    0 1px 0 rgb(255 255 255 / 0.22) inset;
+}
+.ai-revise-icon-search {
+  animation: ai-revise-search-scan 2.2s ease-in-out infinite;
+}
+.ai-revise-icon-pen {
+  transform-origin: 25% 85%;
+  animation: ai-revise-pen-write 1.3s ease-in-out infinite;
+}
+@keyframes ai-revise-search-scan {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(0.75px, -0.5px) scale(1.06); }
+}
+@keyframes ai-revise-pen-write {
+  0%, 100% { transform: rotate(0deg); }
+  35% { transform: rotate(-10deg) translateY(-0.5px); }
+  70% { transform: rotate(5deg); }
+}
+.ai-revise-pulse {
+  animation: ai-revise-dot 1.4s ease-in-out infinite;
+}
+@keyframes ai-revise-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.75); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-revise-cursor,
+  .note-prose .ai-revise-block,
+  .note-prose .ai-revise-block::before {
+    transition: none;
+  }
+  .ai-revise-pulse,
+  .ai-revise-icon-search,
+  .ai-revise-icon-pen {
+    animation: none;
+  }
+}
