@@ -1,0 +1,76 @@
+{
+  "kind": "typing",
+  "runs": 7,
+  "longChars": 50000,
+  "load": [
+    7.6,
+    2.9
+  ],
+  "at": "2027-01-01T16:18:46.623Z",
+  "results": {
+    "전": {
+      "key": {
+        "median": 22.7,
+        "min": 20.8,
+        "max": 24.9,
+        "n": 7
+      },
+      "keyP95": {
+        "median": 27.8,
+        "min": 27,
+        "max": 30,
+        "n": 7
+      },
+      "work": {
+        "median": 24.1,
+        "min": 22.7,
+        "max": 26,
+        "n": 7
+      },
+      "total": {
+        "median": 2159.5,
+        "min": 1994.4,
+        "max": 2263.3,
+        "n": 7
+      },
+      "blocked": {
+        "median": 57,
+        "min": 56,
+        "max": 59,
+        "n": 7
+      }
+    },
+    "후": {
+      "key": {
+        "median": 9.3,
+        "min": 7.8,
+        "max": 10.7,
+        "n": 7
+      },
+      "keyP95": {
+        "median": 16,
+        "min": 14.4,
+        "max": 19.9,
+        "n": 7
+      },
+      "work": {
+        "median": 10.5,
+        "min": 9.3,
+        "max": 12.2,
+        "n": 7
+      },
+      "total": {
+        "median": 982.6,
+        "min": 899.5,
+        "max": 1106.4,
+        "n": 7
+      },
+      "blocked": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 7
+      }
+    }
+  }
+}

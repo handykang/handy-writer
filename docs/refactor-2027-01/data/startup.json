@@ -1,0 +1,100 @@
+{
+  "kind": "startup",
+  "runs": 10,
+  "longChars": 50000,
+  "load": [
+    6.2,
+    5.1
+  ],
+  "at": "2027-01-01T15:53:15.253Z",
+  "results": {
+    "전": {
+      "main": {
+        "median": 61,
+        "min": 60,
+        "max": 94,
+        "n": 10
+      },
+      "ready": {
+        "median": 150,
+        "min": 145,
+        "max": 185,
+        "n": 10
+      },
+      "window": {
+        "median": 206.5,
+        "min": 201,
+        "max": 247,
+        "n": 10
+      },
+      "shell": {
+        "median": 365.5,
+        "min": 357,
+        "max": 403,
+        "n": 10
+      },
+      "note": {
+        "median": 389,
+        "min": 381,
+        "max": 427,
+        "n": 10
+      },
+      "typed": {
+        "median": 406.5,
+        "min": 397,
+        "max": 444,
+        "n": 10
+      },
+      "memory": {
+        "median": 458.6,
+        "min": 454.1,
+        "max": 477.7,
+        "n": 10
+      }
+    },
+    "후": {
+      "main": {
+        "median": 63,
+        "min": 61,
+        "max": 84,
+        "n": 10
+      },
+      "ready": {
+        "median": 101,
+        "min": 96,
+        "max": 136,
+        "n": 10
+      },
+      "window": {
+        "median": 157,
+        "min": 152,
+        "max": 203,
+        "n": 10
+      },
+      "shell": {
+        "median": 312,
+        "min": 303,
+        "max": 363,
+        "n": 10
+      },
+      "note": {
+        "median": 334,
+        "min": 325,
+        "max": 386,
+        "n": 10
+      },
+      "typed": {
+        "median": 351,
+        "min": 342,
+        "max": 403,
+        "n": 10
+      },
+      "memory": {
+        "median": 430.3,
+        "min": 427.8,
+        "max": 453.7,
+        "n": 10
+      }
+    }
+  }
+}
