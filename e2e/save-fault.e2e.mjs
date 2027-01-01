@@ -13,6 +13,9 @@ const NOTE = `# 긴 글\n\n${BODY}\n`;
 const typeAtEnd = async (page, text) => {
   await page.locator(".note-prose").focus();
   await page.keyboard.press(DOC_END);
+  // 맥이 바쁘면 커서가 옮겨지기 전에 글자가 들어가므로, 끝에 간 것을 보고 입력한다.
+  await page.waitForFunction(() => document.querySelector(".note-prose > p:last-of-type")?.contains(getSelection()?.anchorNode));
+  await sleep(100);
   await page.keyboard.type(text);
 };
 
@@ -28,6 +31,13 @@ const watchSaved = (page) =>
       }).observe(status, { childList: true, characterData: true, subtree: true });
     });
   });
+
+/** 원래 글과 처음 달라지는 곳 */
+function difference(saved) {
+  let at = 0;
+  while (at < NOTE.length && saved[at] === NOTE[at]) at++;
+  return `${NOTE.length}자 → ${saved.length}자, ${at}번째부터 다름: ${JSON.stringify(saved.slice(Math.max(0, at - 10), at + 30))}`;
+}
 
 // ── 1. 쓰기가 시작된 순간부터 조금씩 비껴가며 강제로 끈다 ──
 await Promise.all(
@@ -48,7 +58,7 @@ await Promise.all(
     await sleep(300);
     const saved = fs.readFileSync(path.join(ws, "긴 글.md"), "utf8");
     const edited = NOTE.replace(/\n$/, " 끝\n");
-    assert(saved === NOTE || saved === edited, `쓰기 시작하고 ${delay}ms 뒤에 강제로 꺼도 글은 고치기 전이거나 고친 뒤 그대로다 (${saved === edited ? "고친 뒤" : "고치기 전"})`);
+    assert(saved === NOTE || saved === edited, `쓰기 시작하고 ${delay}ms 뒤에 강제로 꺼도 글은 고치기 전이거나 고친 뒤 그대로다 (${saved === edited ? "고친 뒤" : saved === NOTE ? "고치기 전" : difference(saved)})`);
   }),
 );
 
