@@ -1,6 +1,8 @@
 import { app } from "electron";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+
+import { writeFileAtomic } from "./atomic-write";
 
 interface Config {
   workspaceRoot: string | null;
@@ -18,10 +20,7 @@ async function readConfig(): Promise<Config | null> {
   }
 }
 
-async function writeConfig(config: Config) {
-  await mkdir(app.getPath("userData"), { recursive: true });
-  await writeFile(configPath(), JSON.stringify(config, null, 2), "utf8");
-}
+const writeConfig = (config: Config) => writeFileAtomic(configPath(), JSON.stringify(config, null, 2));
 
 export async function loadWorkspaceRoot(): Promise<string | null> {
   return (await readConfig())?.workspaceRoot ?? null;
