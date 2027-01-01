@@ -170,7 +170,7 @@ export function ExportDialog({ format, title, html, onClose, onExport }: ExportD
                   aria-label={t("종이")}
                   value={options.paper}
                   onChange={(event) => set("paper", event.target.value as PaperName)}
-                  className="h-8 w-32 rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  className="h-8 w-44 rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
                   {(Object.keys(PAPERS) as PaperName[]).map((name) => (
                     <option key={name} value={name}>
@@ -189,7 +189,7 @@ export function ExportDialog({ format, title, html, onClose, onExport }: ExportD
                   aria-label={t("쪽 번호")}
                   value={options.pageNumbers}
                   onChange={(event) => set("pageNumbers", event.target.value as PageNumbers)}
-                  className="h-8 w-32 rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  className="h-8 w-44 rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
                   <option value="none">{t("넣지 않음")}</option>
                   <option value="number">1, 2, 3…</option>
