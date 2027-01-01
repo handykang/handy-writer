@@ -60,6 +60,14 @@ await page.getByRole("dialog", { name: "Settings" }).getByLabel("Language").sele
 await dialog.waitFor();
 await language.selectOption("system");
 assert((await page.evaluate(() => localStorage.getItem("handy-writer:locale"))) === null, "시스템 언어 따르기를 고르면 고른 언어를 지운다");
+// 키보드로 설정을 바꿔도 포커스는 그 자리에 남는다.
+const outline = dialog.getByLabel("목차 띄우기");
+await outline.focus();
+await page.keyboard.press("Space");
+await sleep(200);
+assert(await outline.evaluate((element) => element === document.activeElement), "스페이스로 체크를 바꿔도 포커스가 그 자리에 있다");
+await page.keyboard.press("Space");
+
 await page.keyboard.press("Escape");
 
 // 사이드바를 접으면 왼쪽 줄 아래의 톱니바퀴로 연다.

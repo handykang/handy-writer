@@ -8,6 +8,7 @@ import { shortcutLabel } from "@/shared/lib/shortcut";
 
 import { EDITOR_SHORTCUTS } from "../model/commands";
 import { DialogHotkeys } from "@/shared/ui/dialog-hotkeys";
+import { focusOnMount } from "@/shared/lib/focus-on-mount";
 
 function Keys({ keys }: { keys: string }) {
   return <kbd className="shrink-0 rounded border bg-muted px-1.5 py-0.5 font-sans text-xs text-muted-foreground">{keys.length <= 2 && !keys.includes("+") ? keys : shortcutLabel(keys)}</kbd>;
@@ -29,7 +30,7 @@ export function ShortcutsDialog() {
           aria-modal="true"
           aria-label={t("단축키")}
           tabIndex={-1}
-          ref={(el) => el?.focus()}
+          ref={focusOnMount}
           className="w-full max-w-xl space-y-4 rounded-xl border bg-card px-6 py-5 text-sm shadow-2xl outline-none"
           onMouseDown={(event) => event.stopPropagation()}
         >
