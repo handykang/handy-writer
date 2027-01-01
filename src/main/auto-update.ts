@@ -1,5 +1,4 @@
 import { app, BrowserWindow, ipcMain, net } from "electron";
-import electronUpdater from "electron-updater";
 import { join } from "node:path";
 
 import { IPC } from "../shared/types";
@@ -35,9 +34,9 @@ async function macSelfInstaller(): Promise<SelfInstaller | undefined> {
 export function startAutoUpdate() {
   const ready = macSelfInstaller()
     .catch(() => undefined)
-    .then((selfInstaller) =>
+    .then(async (selfInstaller) =>
       createUpdater({
-        updater: electronUpdater.autoUpdater as unknown as UpdaterLike,
+        updater: (await import("electron-updater")).default.autoUpdater as unknown as UpdaterLike,
         unsupportedReason,
         selfInstaller,
         onError: (error) => logError("업데이트", error),

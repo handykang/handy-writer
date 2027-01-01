@@ -7,14 +7,14 @@ import { ASSET_SCHEME } from "../shared/attachments";
 import { isDocModel } from "../shared/docx-model";
 import { assetPathOf, buildHtmlDocument, EXPORT_FORMATS, exportFileName, inlineAssets, normalizePageOptions, type ExportRequest, type ExportResult, type PageOptions } from "../shared/export";
 import { mimeOf, resolveAssetFile } from "./attachments";
-import { buildDocx, imageTypeOf, type ImageLoader } from "./docx";
+import type { ImageLoader } from "./docx";
 
 /** 원격 그림을 받을 때 기다리는 시간과 최대 크기 */
 const REMOTE_IMAGE_TIMEOUT_MS = 15_000;
 const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
 
 /** Word에 넣을 그림을 읽는다. Word가 못 받는 형식(webp, svg 등)은 PNG로 바꿔 본다. */
-function docxImageLoader(root: string): ImageLoader {
+function docxImageLoader(root: string, imageTypeOf: typeof import("./docx").imageTypeOf): ImageLoader {
   return async (src) => {
     let data: Uint8Array;
     if (src.startsWith(`${ASSET_SCHEME}://`)) data = await readFile(resolveAssetFile(root, assetPathOf(src)));
@@ -99,7 +99,9 @@ export async function exportNote(root: string, parent: BrowserWindow | null, req
   if (format === "docx") {
     const model: unknown = JSON.parse(request.content);
     if (!isDocModel(model)) throw new Error("Word로 바꿀 내용을 읽지 못했어요.");
-    await writeFile(picked.filePath, await buildDocx(model, docxImageLoader(root), layout));
+    // Word로 내보낼 때만 불러온다 (앱을 켤 때 읽기에는 크다).
+    const { buildDocx, imageTypeOf } = await import("./docx");
+    await writeFile(picked.filePath, await buildDocx(model, docxImageLoader(root, imageTypeOf), layout));
     return { path: picked.filePath };
   }
 

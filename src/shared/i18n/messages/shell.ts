@@ -4,6 +4,7 @@ import type { MessageGroup } from "./index";
 export const shell: MessageGroup = {
   en: {
     "지난번에 쓰던 작업 폴더를 찾지 못했어요. 옮겼다면 다시 고르고, 외장 디스크에 있다면 연결한 뒤 앱을 다시 켜 주세요.": "Your last workspace folder couldn't be found. If you moved it, choose it again. If it's on an external drive, connect the drive and restart the app.",
+    "이 화면을 열지 못했어요. 앱을 다시 시작해 주세요.": "This screen couldn't be opened. Please restart the app.",
     "소리": "Sound",
     "효과음": "Sound effects",
     "복사, 글 삭제, AI 작업이 끝났을 때 짧은 소리가 나요.": "A short sound plays when you copy, delete a note, or an AI task finishes.",
@@ -387,6 +388,7 @@ export const shell: MessageGroup = {
   },
   ja: {
     "지난번에 쓰던 작업 폴더를 찾지 못했어요. 옮겼다면 다시 고르고, 외장 디스크에 있다면 연결한 뒤 앱을 다시 켜 주세요.": "前回の作業フォルダーが見つかりません。移動した場合は選び直し、外付けディスクにある場合は接続してからアプリを再起動してください。",
+    "이 화면을 열지 못했어요. 앱을 다시 시작해 주세요.": "この画面を開けませんでした。アプリを再起動してください。",
     "소리": "サウンド",
     "효과음": "効果音",
     "복사, 글 삭제, AI 작업이 끝났을 때 짧은 소리가 나요.": "コピー、ノートの削除、AI作業の完了時に短い音が鳴ります。",
@@ -770,6 +772,7 @@ export const shell: MessageGroup = {
   },
   zh: {
     "지난번에 쓰던 작업 폴더를 찾지 못했어요. 옮겼다면 다시 고르고, 외장 디스크에 있다면 연결한 뒤 앱을 다시 켜 주세요.": "找不到上次使用的工作文件夹。如果已移动，请重新选择；如果在外接磁盘上，请连接后重新启动应用。",
+    "이 화면을 열지 못했어요. 앱을 다시 시작해 주세요.": "无法打开此界面。请重新启动应用。",
     "소리": "声音",
     "효과음": "音效",
     "복사, 글 삭제, AI 작업이 끝났을 때 짧은 소리가 나요.": "复制、删除笔记或 AI 任务完成时会播放简短的提示音。",
