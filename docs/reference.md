@@ -32,7 +32,7 @@
 <p align="center"><img src="../src/renderer/src/shared/assets/help/focus.webp" alt="집중 모드" /></p>
 <p align="center"><sub>집중 모드(<code>Ctrl/Cmd+Shift+D</code>): 지금 쓰는 문단만 진하게, 커서 줄은 화면 가운데에.</sub></p>
 
-- 작업 폴더 선택 (Obsidian 볼트, git 저장소 폴더도 그대로 사용 가능)
+- 작업 폴더 선택 (Obsidian 볼트, git 저장소 폴더도 그대로 사용 가능). 폴더를 옮겼거나 외장 디스크가 빠져 있으면 찾지 못한 경로를 알려 주고 다시 고르게 해요
 - 노션 같은 에디터: `/` 블록 메뉴, 블록 드래그 핸들, 선택 서식 툴바, 할 일·표·코드 블록
 - 블록 종류 바꾸기: 이미 쓴 글도 본문, 제목 1~3, 할 일·글머리·번호 목록, 인용, 코드 블록으로 바꿔요(새 블록을 만들지 않고, 목록·인용 안에서도 돼요). 블록 왼쪽 ⋮⋮ 손잡이를 누르면 종류 바꾸기·복제·삭제 메뉴가 뜨고(끌면 옮겨요), 글자를 선택하면 뜨는 막대의 맨 왼쪽 칸에서도 바꿔요(선택한 채로 `Tab`을 누르면 이 메뉴가 열리고 포커스가 옮겨 가서 화살표·Enter로 고르고 Esc로 돌아와요. 목록·코드 블록 안에서는 Tab이 원래대로 들여쓰기). 막대의 버튼에 마우스를 올리면 이름과 단축키가 바로 보여요. 빈 제목 블록에는 ‘제목 2’처럼 단계가 보여요
 - 블록 단축키(Notion과 같은 번호): `Ctrl/Cmd+Alt+0` 본문, `1~3` 제목, `4` 할 일, `5` 글머리 목록, `6` 번호 목록, `7` 인용, `8` 코드 블록. `Ctrl/Cmd+Shift+↑↓` 블록 위·아래로 옮기기, `Ctrl/Cmd+D` 블록 복제, `Ctrl/Cmd+Shift+V` 서식 없이 붙여넣기(Electron 기본 메뉴에는 없어서 앱이 직접 처리해요)
@@ -271,6 +271,9 @@ pnpm test:e2e:help      # 도움말(기능 안내) 창 E2E
 pnpm test:e2e:focus     # 집중 모드(화면 정리, 문단 강조, 타자기 스크롤) E2E
 pnpm test:e2e:extract-tags # 링크에서 글 가져오기, 태그 추천 E2E
 pnpm test:e2e:keep-safe # 원문 보존, 저장 실패 재시도·닫기 확인, 바깥 변경 충돌, 다듬기 설정 E2E
+pnpm test:e2e:file-format # 열기만 하면 파일이 그대로인지, CRLF·BOM·frontmatter 간격 보존 E2E
+pnpm test:e2e:save-fault # 저장 중 강제 종료, 디스크 가득 참(맥) E2E
+pnpm test:e2e:startup-safe # 작업 폴더가 없거나 설정이 깨졌을 때 시작 E2E
 pnpm test:e2e:style-xref # 문장 다듬기, 그림·표 번호와 참조 E2E
 pnpm test:e2e:history # 변경 기록 캐러셀, 목표 분량, 서식 있는 복사 E2E
 pnpm test:e2e:export # 글 내보내기(마크다운·HTML·PDF) E2E
