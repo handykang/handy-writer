@@ -1,4 +1,7 @@
 import type { Editor, JSONContent } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+
+import { perNode } from "./per-node";
 
 /**
  * 마크다운 원문 보존. 에디터는 저장할 때 글 전체를 다시 쓰므로 손대지 않은 표의 칸 간격이나 주소 표기까지 바뀐다.
@@ -30,46 +33,39 @@ interface MarkdownLike {
 }
 
 /** 노드를 비교할 수 있는 문자열로 만든다. 열 때마다 새로 붙는 임시 uid는 뺀다. */
-function normalizer(editor: Editor) {
-  const strip = (value: unknown): unknown => {
-    if (Array.isArray(value)) return value.map(strip);
-    if (value && typeof value === "object") {
-      return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([k]) => k !== "uid").map(([k, v]) => [k, strip(v)]));
-    }
-    return value;
-  };
-  return (json: JSONContent) => JSON.stringify(strip(editor.schema.nodeFromJSON(json).toJSON()));
+function strip(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(strip);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([k]) => k !== "uid").map(([k, v]) => [k, strip(v)]));
+  }
+  return value;
 }
 
-function buildBase(markdown: MarkdownLike, key: (json: JSONContent) => string, source: string): Base | null {
-  const tokens = new markdown.instance.Lexer(markdown.instance.defaults).lex(source);
-  if (tokens.map((t) => t.raw).join("") !== source) return null;
-  const blocks: Block[] = [];
-  let offset = 0;
-  for (const token of tokens) {
-    const start = offset;
-    offset += token.raw.length;
-    if (token.type === "space") continue;
-    const raw = token.raw.replace(/\n+$/, "");
-    const keys = (markdown.parse(raw).content ?? []).map(key);
-    if (keys.length === 0) continue;
-    blocks.push({ raw, start, end: start + raw.length, keys });
-  }
-  // 블록마다 따로 읽은 결과를 이어 붙인 것이 글 전체를 읽은 결과와 같아야 블록과 노드를 1:1로 맞출 수 있다.
-  const whole = (markdown.parse(source).content ?? []).map(key);
-  const pieces = blocks.flatMap((b) => b.keys);
-  return whole.length === pieces.length && whole.every((k, i) => k === pieces[i]) ? { source, blocks } : null;
+const keyOf = perNode((node) => JSON.stringify(strip(node.toJSON())));
+
+function topNodes(doc: ProseMirrorNode) {
+  const nodes: ProseMirrorNode[] = [];
+  doc.forEach((node) => nodes.push(node));
+  return nodes;
 }
+
+const sameKeys = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((k, i) => k === b[i]);
 
 /** 두 목록의 가장 긴 공통 부분 (같은 순서로 남은 노드들의 짝) */
 function lcs(a: string[], b: string[]): Array<[number, number]> {
-  const dp = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--) dp[i]![j] = a[i] === b[j] ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
-  }
   const pairs: Array<[number, number]> = [];
-  for (let i = 0, j = 0; i < a.length && j < b.length; ) {
-    if (a[i] === b[j]) pairs.push([i++, j++]);
+  // 앞에서부터 같은 부분은 그대로 짝이므로 비교 표를 만들지 않는다.
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) pairs.push([head, head++]);
+  const rows = a.length - head;
+  const cols = b.length - head;
+  if (rows === 0 || cols === 0) return pairs;
+  const dp = Array.from({ length: rows + 1 }, () => new Uint32Array(cols + 1));
+  for (let i = rows - 1; i >= 0; i--) {
+    for (let j = cols - 1; j >= 0; j--) dp[i]![j] = a[head + i] === b[head + j] ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
+  }
+  for (let i = 0, j = 0; i < rows && j < cols; ) {
+    if (a[head + i] === b[head + j]) pairs.push([head + i++, head + j++]);
     else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) i++;
     else j++;
   }
@@ -87,12 +83,55 @@ export function createSourceKeeper(editor: Editor): SourceKeeper {
   const markdown = (editor as unknown as { markdown?: MarkdownLike }).markdown;
   const plain = () => editor.getMarkdown();
   if (!markdown) return { setBase: () => {}, serialize: plain };
-  const key = normalizer(editor);
+  const keysOf = (source: string) => (markdown.parse(source).content ?? []).map((json) => keyOf(editor.schema.nodeFromJSON(json)));
+
+  /** 아직 블록으로 나누지 않은 원문. 처음 저장할 때(또는 그 전에 한가할 때) 나눈다. */
+  let pending: string | null = null;
   let base: Base | null = null;
+  /** 마지막으로 저장할 내용을 다시 읽은 결과. 저장한 뒤 같은 글을 또 읽지 않게 기억한다. */
+  let checked: { source: string; keys: string[] } | null = null;
+  let idle: number | undefined;
+
+  const buildBase = (source: string): Base | null => {
+    const tokens = new markdown.instance.Lexer(markdown.instance.defaults).lex(source);
+    if (tokens.map((token) => token.raw).join("") !== source) return null;
+    // 지난번과 원문이 같은 블록은 읽은 결과도 같다.
+    const known = new Map(base?.blocks.map((block) => [block.raw, block.keys]));
+    const blocks: Block[] = [];
+    let offset = 0;
+    for (const token of tokens) {
+      const start = offset;
+      offset += token.raw.length;
+      if (token.type === "space") continue;
+      const raw = token.raw.replace(/\n+$/, "");
+      const keys = known.get(raw) ?? keysOf(raw);
+      if (keys.length === 0) continue;
+      blocks.push({ raw, start, end: start + raw.length, keys });
+    }
+    // 블록마다 따로 읽은 결과를 이어 붙인 것이 글 전체를 읽은 결과와 같아야 블록과 노드를 1:1로 맞출 수 있다.
+    // 에디터 내용이 이미 그 결과와 같으면(막 열었거나 막 저장했을 때) 전체를 다시 읽지 않는다.
+    const pieces = blocks.flatMap((block) => block.keys);
+    const same =
+      sameKeys(pieces, topNodes(editor.state.doc).map(keyOf)) || sameKeys(pieces, checked?.source === source ? checked.keys : keysOf(source));
+    return same ? { source, blocks } : null;
+  };
+
+  const ready = () => {
+    if (pending === null) return base;
+    const source = pending;
+    pending = null;
+    try {
+      base = buildBase(source);
+    } catch {
+      base = null;
+    }
+    return base;
+  };
 
   const serialize = () => {
+    const base = ready();
     if (!base) return plain();
-    const current = (editor.getJSON().content ?? []).map((node) => ({ node, key: key(node) }));
+    const current = topNodes(editor.state.doc).map((node) => ({ node, key: keyOf(node) }));
     // 블록이 아주 많으면 비교 표가 커지므로 에디터의 전체 출력을 쓴다.
     if (base.blocks.length * current.length > MAX_COMPARE) return plain();
     // 원래 노드 하나하나가 어느 블록에서 왔는지
@@ -129,7 +168,7 @@ export function createSourceKeeper(editor: Editor): SourceKeeper {
         pieces.push({ text: block.raw, block: from.block });
         c += block.keys.length;
       } else {
-        changed.push(current[c]!.node);
+        changed.push(current[c]!.node.toJSON() as JSONContent);
         c++;
       }
     }
@@ -140,24 +179,25 @@ export function createSourceKeeper(editor: Editor): SourceKeeper {
       if (i > 0) {
         const prev = pieces[i - 1]!;
         // 원래도 붙어 있던 두 블록 사이는 원래 빈 줄을 그대로 쓴다.
-        out += prev.block !== null && piece.block === prev.block + 1 ? base!.source.slice(base!.blocks[prev.block]!.end, base!.blocks[piece.block]!.start) : "\n\n";
+        out += prev.block !== null && piece.block === prev.block + 1 ? base.source.slice(base.blocks[prev.block]!.end, base.blocks[piece.block]!.start) : "\n\n";
       }
       out += piece.text;
     });
 
     // 다시 읽어서 에디터 내용과 같은지 확인한다. 다르면 에디터의 전체 출력을 쓴다.
-    const check = (markdown.parse(out).content ?? []).map(key);
-    const same = check.length === current.length && check.every((k, i) => k === current[i]!.key);
-    return same ? out : plain();
+    checked = { source: out, keys: keysOf(out) };
+    return sameKeys(checked.keys, current.map((c) => c.key)) ? out : plain();
   };
 
   return {
     setBase: (body) => {
-      try {
-        base = buildBase(markdown, key, body);
-      } catch {
-        base = null;
-      }
+      pending = body;
+      if (typeof window.requestIdleCallback !== "function") return;
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+      idle = window.requestIdleCallback(() => {
+        idle = undefined;
+        if (!editor.isDestroyed) ready();
+      });
     },
     serialize: () => {
       try {

@@ -27,55 +27,113 @@ const keyOf = (surface: string) => surface.replace(/[\s-]/g, "").toLowerCase();
  */
 const variantOf = (surface: string) => (/^[A-Z]?[a-z0-9-]*$/.test(surface) ? surface.toLowerCase() : surface);
 
-function collect(blocks: readonly string[]) {
-  const groups = new Map<string, Occurrence[]>();
-  const add = (key: string, occurrence: Occurrence) => {
+/** 문단 하나에서 뽑은 표기 후보: 비교 열쇠 → 나온 자리 (나온 순서대로) */
+type Candidates = Map<string, Array<{ start: number; end: number; surface: string; variant: string }>>;
+
+function candidatesOf(text: string): Candidates {
+  const found: Candidates = new Map();
+  const add = (start: number, end: number, surface: string) => {
+    const key = keyOf(surface);
     if ([...key].length < MIN_KEY_LENGTH) return;
-    const list = groups.get(key);
-    if (list) list.push(occurrence);
-    else groups.set(key, [occurrence]);
+    const item = { start, end, surface, variant: variantOf(surface) };
+    const list = found.get(key);
+    if (list) list.push(item);
+    else found.set(key, [item]);
   };
 
-  blocks.forEach((text, block) => {
-    const masked = mask(text);
-    const tokens = [...masked.matchAll(TOKEN)].map((m) => {
-      const korean = /^[가-힣]/.test(m[0]);
-      // 한글은 끝의 조사를 뗀 낱말 줄기만 본다.
-      const word = korean ? stem(m[0]) : m[0];
-      return { start: m.index, end: m.index + word.length, word, korean, rawEnd: m.index + m[0].length };
-    });
-    tokens.forEach((token, i) => {
-      add(keyOf(token.word), { block, start: token.start, end: token.end, surface: token.word });
-      // 바로 뒤에 한 칸 띄고 한글 낱말이 오면 붙여 쓴 표기와 견주려고 둘을 이은 표기도 후보로 둔다 (영문 두 낱말은 그냥 다른 말이 대부분이라 뺀다).
-      const next = tokens[i + 1];
-      if (next && token.korean && next.korean && masked.slice(token.rawEnd, next.start) === " " && token.end === token.rawEnd) {
-        add(keyOf(token.word + next.word), { block, start: token.start, end: next.end, surface: `${token.word} ${next.word}` });
-      }
-    });
+  const masked = mask(text);
+  const tokens = [...masked.matchAll(TOKEN)].map((m) => {
+    const korean = /^[가-힣]/.test(m[0]);
+    // 한글은 끝의 조사를 뗀 낱말 줄기만 본다.
+    const word = korean ? stem(m[0]) : m[0];
+    return { start: m.index, end: m.index + word.length, word, korean, rawEnd: m.index + m[0].length };
   });
-  return groups;
+  tokens.forEach((token, i) => {
+    add(token.start, token.end, token.word);
+    // 바로 뒤에 한 칸 띄고 한글 낱말이 오면 붙여 쓴 표기와 견주려고 둘을 이은 표기도 후보로 둔다 (영문 두 낱말은 그냥 다른 말이 대부분이라 뺀다).
+    const next = tokens[i + 1];
+    if (next && token.korean && next.korean && masked.slice(token.rawEnd, next.start) === " " && token.end === token.rawEnd) {
+      add(token.start, next.end, `${token.word} ${next.word}`);
+    }
+  });
+  return found;
+}
+
+/**
+ * 글 하나를 고치는 동안 이어서 쓰는 검사기. 지난번과 달라진 문단의 낱말만 다시 세어서, 긴 글에서도 글자마다 전체를 다시 나누지 않는다.
+ * 결과는 {@link checkConsistency}와 같다.
+ */
+export function createConsistencyChecker() {
+  let previous: readonly string[] = [];
+  let candidates: Candidates[] = [];
+  /** 비교 열쇠 → 표기 → 나온 횟수 */
+  const counts = new Map<string, Map<string, number>>();
+  /** 표기가 둘 이상 섞인 열쇠 */
+  const mixed = new Set<string>();
+
+  const count = (block: Candidates, step: 1 | -1) => {
+    for (const [key, list] of block) {
+      let variants = counts.get(key);
+      if (!variants) counts.set(key, (variants = new Map()));
+      for (const { variant } of list) {
+        const next = (variants.get(variant) ?? 0) + step;
+        if (next > 0) variants.set(variant, next);
+        else variants.delete(variant);
+      }
+      if (variants.size >= 2) mixed.add(key);
+      else mixed.delete(key);
+      if (variants.size === 0) counts.delete(key);
+    }
+  };
+
+  return (blocks: readonly string[]): Map<number, SpellIssue[]> => {
+    let head = 0;
+    const shared = Math.min(blocks.length, previous.length);
+    while (head < shared && blocks[head] === previous[head]) head++;
+    let tail = 0;
+    while (tail < shared - head && blocks[blocks.length - 1 - tail] === previous[previous.length - 1 - tail]) tail++;
+    const added = blocks.slice(head, blocks.length - tail).map(candidatesOf);
+    for (const block of candidates.slice(head, previous.length - tail)) count(block, -1);
+    for (const block of added) count(block, 1);
+    candidates = [...candidates.slice(0, head), ...added, ...candidates.slice(previous.length - tail)];
+    previous = blocks;
+    return mixed.size === 0 ? new Map() : report(blocks, groupMixed(candidates, mixed));
+  };
+}
+
+/** 표기가 섞인 열쇠만 글에 나온 순서대로 모은다. */
+function groupMixed(candidates: readonly Candidates[], mixed: ReadonlySet<string>) {
+  const groups = new Map<string, { at: number; order: number; variants: Map<string, Occurrence[]>; total: number }>();
+  candidates.forEach((block, index) => {
+    const keys = mixed.size < block.size ? [...mixed].filter((key) => block.has(key)) : [...block.keys()].filter((key) => mixed.has(key));
+    for (const key of keys) {
+      let group = groups.get(key);
+      if (!group) groups.set(key, (group = { at: index, order: 0, variants: new Map(), total: 0 }));
+      for (const { start, end, surface, variant } of block.get(key)!) {
+        const occurrence = { block: index, start, end, surface };
+        const list = group.variants.get(variant);
+        if (list) list.push(occurrence);
+        else group.variants.set(variant, [occurrence]);
+        group.total++;
+      }
+    }
+  });
+  // 같은 문단에서 처음 나온 열쇠들은 그 문단에서 나온 순서를 따른다.
+  for (const [key, group] of groups) group.order = [...candidates[group.at]!.keys()].indexOf(key);
+  return [...groups].map(([key, group]) => ({ key, ...group })).sort((a, b) => b.total - a.total || a.at - b.at || a.order - b.order);
 }
 
 /**
  * 글 전체(문단 글 목록)에서 표기가 섞인 곳을 찾는다. 결과는 문단 번호 → 그 문단의 항목이고,
  * 위치는 문단 글의 글자 위치다 (맞춤법 검사와 같다).
  */
-export function checkConsistency(blocks: readonly string[]): Map<number, SpellIssue[]> {
+export const checkConsistency = (blocks: readonly string[]) => createConsistencyChecker()(blocks);
+
+function report(blocks: readonly string[], found: Array<{ key: string; variants: Map<string, Occurrence[]> }>): Map<number, SpellIssue[]> {
   const result = new Map<number, SpellIssue[]>();
   const taken = new Map<number, Array<[number, number]>>();
 
   // 많이 섞인 말부터, 겹치는 자리는 먼저 정한 쪽을 남긴다.
-  const found: Array<{ key: string; variants: Map<string, Occurrence[]> }> = [];
-  for (const [key, occurrences] of collect(blocks)) {
-    const variants = new Map<string, Occurrence[]>();
-    for (const occurrence of occurrences) {
-      const id = variantOf(occurrence.surface);
-      variants.set(id, [...(variants.get(id) ?? []), occurrence]);
-    }
-    if (variants.size >= 2) found.push({ key, variants });
-  }
-  found.sort((a, b) => [...b.variants.values()].reduce((n, v) => n + v.length, 0) - [...a.variants.values()].reduce((n, v) => n + v.length, 0));
-
   for (const { key, variants } of found) {
     const ranked = [...variants.values()].sort((a, b) => b.length - a.length || first(a) - first(b));
     const preferred = ranked[0]!;
