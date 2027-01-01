@@ -5,6 +5,7 @@ import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table
 import { TaskItem } from "@tiptap/extension-task-item";
 import { TaskList } from "@tiptap/extension-task-list";
 import StarterKit from "@tiptap/starter-kit";
+import { Marked, type marked } from "marked";
 
 import { AttachmentDrop } from "./attachment-drop";
 import { BlockMoves } from "./block-moves";
@@ -46,7 +47,8 @@ export function createExtensions({ onTagClick, renderEmbeds = true, spell, focus
       codeBlock: false,
       link: { openOnClick: false, autolink: true },
     }),
-    Markdown,
+    // 따로 주지 않으면 모든 글이 전역 marked 하나에 규칙을 쌓는다. 글을 열 때마다 분석이 느려지고, 닫은 글이 메모리에 남는다.
+    Markdown.configure({ marked: new Marked() as unknown as typeof marked }),
     CodeBlock.configure({ renderView: renderEmbeds }),
     TaskList,
     TaskItem.configure({ nested: true }),
