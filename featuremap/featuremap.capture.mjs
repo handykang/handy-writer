@@ -112,6 +112,8 @@ export default {
     }),
     focus: inNote(async (page) => {
       await paragraph(page, "해가 완전히 지고 나서도").click();
+      // 누른 직후에는 커서가 아직 자리 잡지 않는다.
+      await page.waitForTimeout(POPUP_MS);
       await page.keyboard.press("ControlOrMeta+Shift+D");
       await page.waitForTimeout(500);
       await page.keyboard.press("ArrowRight");
@@ -119,6 +121,7 @@ export default {
     }),
     lamp: inNote(async (page) => {
       await paragraph(page, "해가 기울기 시작하면").click();
+      await page.waitForTimeout(POPUP_MS);
       await page.keyboard.press("ControlOrMeta+Shift+L");
       await page.waitForTimeout(500);
       await page.keyboard.press("ArrowDown");
