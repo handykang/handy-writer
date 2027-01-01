@@ -38,6 +38,7 @@ function makeWorkspace(files) {
   write(".handy-writer/manuscripts.json", `${JSON.stringify(MANUSCRIPTS, null, 2)}\n`);
   write(".handy-writer/templates/더 알아보기.md", "---\nname: 더 알아보기\ntitle: 더 알아보기\nfields:\n  - { key: topic, label: 주제, type: text, required: false }\n  - { key: depth, label: 분량, type: select, options: [짧게, 보통, 자세히], default: 보통 }\ncontext: section\nweb: true\n---\n'{{topic}}'에 대해 {{depth}} 분량으로 써 주세요.\n");
   git(["init", "-q", "-b", "main"]);
+  fs.rmSync(path.join(workspace, HYEOPJAE.path));
   git(["add", "-A"]);
   git(["commit", "-q", "-m", "제주 여행기 원고 시작"], "2026-10-10T20:00:00");
   for (const version of HYEOPJAE.versions) {
@@ -48,7 +49,9 @@ function makeWorkspace(files) {
   return workspace;
 }
 
-async function launch({ files = FILES, settings = {}, size = WIDE, note = HYEOPJAE.path, workspace: useWorkspace = true, env = {} } = {}) {
+const SAMPLE = { ...FILES, [HYEOPJAE.path]: HYEOPJAE.versions[0].text };
+
+async function launch({ files = SAMPLE, settings = {}, size = WIDE, note = HYEOPJAE.path, workspace: useWorkspace = true, env = {}, fixedTime = true } = {}) {
   const workspace = makeWorkspace(files);
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), "hw-shots-ud-"));
   fs.writeFileSync(path.join(userData, "config.json"), JSON.stringify(useWorkspace ? { workspaceRoot: workspace, legacyDefaultsSeeded: true } : {}));
@@ -59,7 +62,7 @@ async function launch({ files = FILES, settings = {}, size = WIDE, note = HYEOPJ
   });
   const page = await app.firstWindow();
   await page.setViewportSize(size);
-  await page.clock.setFixedTime(FIXED_NOW);
+  if (fixedTime) await page.clock.setFixedTime(FIXED_NOW);
   await page.evaluate((entries) => entries.forEach(([key, value]) => localStorage.setItem(`handy-writer:${key}`, value)), Object.entries({ onboarded: "1", "spellcheck-online": "false", theme: "light", "last-note": note, tabs: JSON.stringify([note]), ...settings }));
   await page.reload();
   await page.waitForLoadState("load");
@@ -85,6 +88,12 @@ const openExport = async ({ page }) => {
   await page.getByRole("button", { name: "내보내기", exact: true }).click();
   await page.getByRole("menuitem", { name: /PDF/ }).click();
   await sleep(1500);
+};
+
+const openRevise = async ({ page }) => {
+  await tab(page, "AI");
+  await page.getByRole("region", { name: "AI 도우미" }).getByRole("button", { name: "퇴고", exact: true }).click();
+  await page.getByRole("dialog", { name: "퇴고 결과" }).waitFor();
 };
 
 /** 장면: [앱을 여는 조건, 조작] */
@@ -116,7 +125,7 @@ const SCENES = {
   "export-dark": [{ settings: { theme: "dark" } }, openExport],
   "manuscript": [{}, async ({ page }) => { await page.getByRole("navigation", { name: "글 목록" }).getByRole("button", { name: "제주 여행기", exact: true }).click({ button: "right" }); await page.getByRole("menuitem", { name: "원고로 보기" }).click(); await sleep(800); }],
   "tree-menu": [{}, async ({ page }) => { await page.getByRole("navigation", { name: "글 목록" }).getByRole("button", { name: "제주 여행기", exact: true }).click({ button: "right" }); }],
-  "graph": [{}, async ({ page }) => { await page.getByRole("button", { name: "그래프 보기" }).click(); await sleep(4000); }],
+  "graph": [{ fixedTime: false }, async ({ page }) => { await page.getByRole("button", { name: "그래프 보기" }).click(); await sleep(4000); }],
   "draft": [{}, async ({ page }) => { await command(page, "AI로 초안"); await page.locator("#draft-topic").fill("제주 협재 해변의 하루를 담은 여행 에세이"); }],
   "extract": [{}, async ({ page }) => command(page, "링크에서 글")],
   "settings-general": [{}, settingsAt()],
@@ -131,7 +140,9 @@ const SCENES = {
   "lamp": [{}, async ({ page }) => { await page.locator(".note-prose p", { hasText: "해가 기울기 시작하면" }).click(); await page.keyboard.press(`${MOD}+Shift+L`); await sleep(3500); }],
   "conflict": [{}, async ({ page, workspace }) => { await page.locator(".note-prose p").first().click(); await page.keyboard.type("내가 쓴 말. "); fs.appendFileSync(path.join(workspace, HYEOPJAE.path), "\n바깥에서 고친 말.\n"); await sleep(1500); }],
   "save-error": [{}, async ({ page, workspace }) => { const folder = path.dirname(path.join(workspace, HYEOPJAE.path)); fs.chmodSync(folder, 0o555); await page.locator(".note-prose p").first().click(); await page.keyboard.type("쓸 수 없는 폴더. "); await sleep(1500); fs.chmodSync(folder, 0o755); }],
-  "revise-setup": [{}, async ({ page }) => command(page, "퇴고")],
+  "revise-setup": [{}, openRevise],
+  "revise-running": [{}, async (session) => { await openRevise(session); await session.page.getByRole("dialog", { name: "퇴고 결과" }).getByRole("button", { name: "전체 퇴고" }).click(); await session.page.getByTestId("revise-floating-hud").waitFor(); }],
+  "code-language": [{ note: "코드 예시.md" }, async ({ page }) => { await page.locator(".code-block-language").first().click(); await sleep(400); }],
 };
 
 const wanted = positionals.length ? positionals : Object.keys(SCENES);

@@ -195,7 +195,8 @@ async function memoryOnce(target) {
   const openByName = async (name) => {
     await page.keyboard.press("Meta+k");
     await page.getByLabel("검색어").fill(name);
-    await page.getByRole("option").first().waitFor();
+    // 검색 결과가 오기 전에는 최근 글이 보이므로, 찾는 글이 맨 위에 올 때까지 기다린다.
+    await page.waitForFunction((title) => document.querySelector("[role=option]")?.textContent.startsWith(title), name);
     await page.keyboard.press("Enter");
     await page.waitForFunction((title) => document.querySelector(".note-prose")?.textContent.startsWith(title), name);
   };
