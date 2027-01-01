@@ -62,6 +62,8 @@ export function linkTargetToName(target: string) {
 interface WorkspaceState {
   ready: boolean;
   root: string | null;
+  /** 지난번 작업 폴더를 찾지 못했으면 그 경로 (시작 화면에서 알린다) */
+  missingRoot: string | null;
   notes: NoteMeta[];
   /** 빈 폴더까지 포함한 폴더 (상대 경로) */
   folders: string[];
@@ -175,6 +177,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
   return {
     ready: false,
     root: null,
+    missingRoot: null,
     notes: [],
     folders: [],
     attachments: [],
@@ -188,7 +191,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
 
     init: async () => {
       try {
-        await loadWorkspace((await api.workspace.get()).root);
+        const { root, missing } = await api.workspace.get();
+        set({ missingRoot: missing ?? null });
+        await loadWorkspace(root);
       } catch (error) {
         toast.error(errorText(error));
       }

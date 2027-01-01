@@ -30,6 +30,7 @@ import { createFolder, createNote, duplicateNote, listFolders, listNotes, moveFo
 import { seedLegacyDefaults } from "./legacy-defaults";
 import { loadWorkspaceRoot, saveWorkspaceRoot, takeLegacyDefaultsSeed } from "./workspace-config";
 import { watchNotes } from "./watcher";
+import { logError } from "./app-log";
 
 let root: string | null = null;
 
@@ -49,11 +50,17 @@ function startWatching() {
   watcher?.close();
   watcher = null;
   if (!root) return;
-  watcher = watchNotes(root, (event) => {
-    indexer.invalidate(event.paths);
-    searcher.invalidate(event.paths);
-    for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.notesChanged, event);
-  });
+  try {
+    watcher = watchNotes(root, (event) => {
+      indexer.invalidate(event.paths);
+      searcher.invalidate(event.paths);
+      for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.notesChanged, event);
+    });
+    // 켜 둔 동안 폴더가 사라져도(외장 디스크를 뺐을 때) 앱은 계속 돈다.
+    watcher.on("error", (error) => logError("작업 폴더 감시", error));
+  } catch (error) {
+    logError("작업 폴더 감시", error);
+  }
 }
 
 async function setRoot(next: string): Promise<WorkspaceInfo> {
@@ -68,14 +75,15 @@ async function setRoot(next: string): Promise<WorkspaceInfo> {
 }
 
 export async function registerIpc() {
-  root = await loadWorkspaceRoot();
+  const saved = await loadWorkspaceRoot();
+  root = saved.root;
   if (root && (await takeLegacyDefaultsSeed())) await seedLegacyDefaults(root).catch(() => {});
   indexer.setRoot(root);
   searcher.setRoot(root);
   gitIpc.onRootChanged(root);
   startWatching();
 
-  ipcMain.handle(IPC.workspaceGet, (): WorkspaceInfo => ({ root }));
+  ipcMain.handle(IPC.workspaceGet, (): WorkspaceInfo => (root ? { root } : { root, missing: saved.missing }));
 
   ipcMain.handle(IPC.workspaceChoose, async (event): Promise<WorkspaceInfo> => {
     const win = BrowserWindow.fromWebContents(event.sender);
