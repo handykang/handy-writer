@@ -1,7 +1,6 @@
 import { create } from "zustand";
 
 import type { Sound } from "@/shared/lib/sounds/engine";
-import { typeSound } from "@/shared/lib/sounds/type";
 
 const EFFECTS_KEY = "handy-writer:sound-effects";
 const TYPING_KEY = "handy-writer:sound-typing";
@@ -82,9 +81,4 @@ export function isTypingSoundEnabled(lampMode: boolean) {
 /** 설정에서 효과음이 켜져 있을 때만 소리를 낸다. */
 export function playEffect(sound: Sound) {
   if (useSoundSettings.getState().effects) sound.play();
-}
-
-/** 타자 소리 설정이 켜져 있을 때만 소리를 낸다. 음높이를 조금씩 달리해 기계처럼 들리지 않게 한다. */
-export function playTyping() {
-  if (useSoundSettings.getState().typing) typeSound.play({ pitch: 0.94 + Math.random() * 0.12, volume: 0.7 });
 }

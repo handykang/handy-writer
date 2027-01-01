@@ -2,7 +2,6 @@ type AudioContextCtor = typeof AudioContext;
 
 let context: AudioContext | null = null;
 let master: GainNode | null = null;
-let users = 0;
 
 /** Settings one mounted `SoundProvider` asks for. */
 export interface SoundSettingsEntry {
@@ -47,25 +46,6 @@ export function registerSoundSettings(entry: SoundSettingsEntry) {
 }
 
 /**
- * Registers a sound player. Call the returned function when the player is
- * disposed; the context closes after the last one.
- */
-export function retainAudioContext() {
-  users++;
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    users--;
-    if (users === 0 && context) {
-      void context.close();
-      context = null;
-      master = null;
-    }
-  };
-}
-
-/**
  * The shared context, created on first call and resumed if suspended. Null
  * during SSR, in browsers without Web Audio, and while sounds are muted or at
  * zero volume.
@@ -104,27 +84,4 @@ export function audioOutput(ctx: AudioContext): AudioNode {
     master.connect(ctx.destination);
   }
   return master;
-}
-
-const gains = new WeakMap<BaseAudioContext, Map<string, GainNode>>();
-
-/**
- * A player's own level, made once per context and routed into `audioOutput`.
- * Players keep their mix this way without rebuilding nodes on every play, and
- * a context closed and recreated gets fresh ones.
- */
-export function playerGain(ctx: AudioContext, key: string, level: number): GainNode {
-  let byKey = gains.get(ctx);
-  if (!byKey) {
-    byKey = new Map();
-    gains.set(ctx, byKey);
-  }
-  let gain = byKey.get(key);
-  if (!gain) {
-    gain = ctx.createGain();
-    gain.gain.value = level;
-    gain.connect(audioOutput(ctx));
-    byKey.set(key, gain);
-  }
-  return gain;
 }
