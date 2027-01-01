@@ -6,6 +6,7 @@ import { AI_PROVIDERS, CLAUDE_CLI_MODEL_PRESETS, DEFAULT_ANTHROPIC_MODEL, DEFAUL
 
 import { useT } from "@/shared/i18n/locale-store";
 import { Button } from "@/shared/ui/button";
+import { errorText } from "@/shared/lib/error-text";
 
 import { useAiStore } from "../model/use-ai-store";
 
@@ -112,7 +113,7 @@ export function AiConnection({ inline = false }: { inline?: boolean } = {}) {
       );
       toast.success(t("AI 연결을 저장했어요."));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      toast.error(errorText(error));
     } finally {
       setSaving(false);
     }

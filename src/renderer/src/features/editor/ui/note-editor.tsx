@@ -54,6 +54,7 @@ import { sentenceAround, type SentenceRange } from "../lib/ai-polish";
 import { SpellPopover } from "./spell-popover";
 import { isTypingSoundEnabled } from "@/shared/lib/sound-settings";
 import { classifyTypingKey, createTypingSoundGate, playTypewriterKey } from "@/shared/lib/typewriter-sound";
+import { errorText } from "@/shared/lib/error-text";
 import { TypewriterLampBackdrop, TypewriterLampForeground, useTypewriterLamp } from "./typewriter-lamp-overlay";
 
 const SPELL_HOVER_CLOSE_MS = 250;
@@ -239,7 +240,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
       dirtyRef.current = true;
       setStatus("error");
       // 처음 실패할 때만 알리고, 그 뒤로는 조용히 다시 시도한다.
-      if (retryRef.current.count === 0) toast.error(t("저장하지 못했어요. 잠시 뒤 다시 시도할게요: {message}", { message: error instanceof Error ? error.message : String(error) }));
+      if (retryRef.current.count === 0) toast.error(t("저장하지 못했어요. 잠시 뒤 다시 시도할게요: {message}", { message: errorText(error) }));
       scheduleRetry();
     }
   };
@@ -296,7 +297,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
         }
       })
       .catch((error: unknown) => {
-        if (!cancelled) toast.error(t("글을 열지 못했어요: {message}", { message: error instanceof Error ? error.message : String(error) }));
+        if (!cancelled) toast.error(t("글을 열지 못했어요: {message}", { message: errorText(error) }));
       });
     return () => {
       cancelled = true;
@@ -379,7 +380,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
       dirtyRef.current = true;
       void flushRef.current();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      toast.error(errorText(error));
     }
   };
 

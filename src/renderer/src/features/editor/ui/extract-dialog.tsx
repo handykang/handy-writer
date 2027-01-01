@@ -13,6 +13,7 @@ import { textStats } from "@shared/text-stats";
 
 import { htmlToMarkdown } from "../lib/html-to-markdown";
 import { DialogHotkeys } from "@/shared/ui/dialog-hotkeys";
+import { errorText } from "@/shared/lib/error-text";
 
 const fieldClass = "w-full rounded-md border bg-background px-2.5 py-1.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
@@ -47,7 +48,7 @@ export function ExtractDialog({ mode }: { mode: "new" | "insert" }) {
       setResult(extracted);
       setTitle(extracted.title || new URL(extracted.url).hostname);
     } catch (err) {
-      setError((err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }

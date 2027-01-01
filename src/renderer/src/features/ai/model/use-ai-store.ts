@@ -14,6 +14,7 @@ import { t } from "@/shared/i18n/locale-store";
 import { addHistory, loadHistory, saveHistory, type AiHistoryItem } from "./ai-history";
 import { playEffect } from "@/shared/lib/sound-settings";
 import { successSound } from "@/shared/lib/sounds/success";
+import { errorText } from "@/shared/lib/error-text";
 
 export const TASK_LABEL: Record<AiTask, string> = {
   proofread: "맞춤법 교정",
@@ -115,11 +116,6 @@ interface AiState {
   /** text를 주면 결과 대신 그 글을 넣는다 (퇴고에서 고른 수정만 넣을 때) */
   apply: (mode: "replace" | "below" | "cursor", text?: string) => void;
   dismiss: () => void;
-}
-
-function errorText(error: unknown) {
-  const raw = error instanceof Error ? error.message : String(error);
-  return raw.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 }
 
 /** 위치와 상관없이 앞뒤의 빈 줄만 걷어 낸다. 들여쓰기는 마크다운 의미가 있어서 건드리지 않는다. */

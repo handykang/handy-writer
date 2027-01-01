@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { useEditorBridge } from "@/entities/note/model/use-editor-bridge";
 import { collectReferences } from "@/entities/note/model/use-reference-store";
 import { api } from "@/shared/api/handy-api";
+import { errorText } from "@/shared/lib/error-text";
 
 type Phase = "idle" | "running" | "done" | "error";
 
@@ -26,11 +27,6 @@ interface RunState {
   start: (args: TemplateRunArgs) => Promise<void>;
   cancel: () => Promise<void>;
   reset: () => void;
-}
-
-function errorText(error: unknown) {
-  const raw = error instanceof Error ? error.message : String(error);
-  return raw.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 }
 
 /** 앞뒤 빈 줄을 걷어 내고, AI가 전체를 코드 블록으로 감싸서 보냈으면 벗긴다. */

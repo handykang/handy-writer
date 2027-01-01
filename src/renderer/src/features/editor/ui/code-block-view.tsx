@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useWorkspaceStore } from "@/entities/note/model/use-workspace-store";
 import { api } from "@/shared/api/handy-api";
 import { useT } from "@/shared/i18n/locale-store";
+import { errorText } from "@/shared/lib/error-text";
 
 import { captureElement } from "../lib/capture-element";
 import { lowlight } from "../lib/lowlight";
@@ -47,7 +48,7 @@ export function CodeBlockView({ node, updateAttributes, editor }: ReactNodeViewP
       const { path } = await api.export.saveImage(image, `${note} 코드 ${stamp}.png`);
       if (path) toast.success(t("스크린샷을 저장했어요. 클립보드에도 넣었어요."), { action: { label: t("Finder에서 보기"), onClick: () => void api.export.reveal(path) } });
     } catch (error) {
-      toast.error(t("스크린샷을 찍지 못했어요: {message}", { message: error instanceof Error ? error.message : String(error) }));
+      toast.error(t("스크린샷을 찍지 못했어요: {message}", { message: errorText(error) }));
     } finally {
       setShooting(false);
     }

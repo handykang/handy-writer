@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { useT } from "@/shared/i18n/locale-store";
+import { errorText } from "@/shared/lib/error-text";
 
 const RATIOS = [
   { id: "free", label: "자유", ratio: null },
@@ -120,7 +121,7 @@ export function CropDialog({ url, fileName, onClose, onCrop }: CropDialogProps) 
     try {
       await onCrop(area);
     } catch (e) {
-      setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(e));
+      setError(errorText(e));
       setBusy(false);
     }
   };

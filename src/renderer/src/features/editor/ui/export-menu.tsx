@@ -15,6 +15,7 @@ import { exportContent, exportContext } from "../lib/export-note";
 import { ExportDialog } from "./export-dialog";
 import { playEffect } from "@/shared/lib/sound-settings";
 import { copySound } from "@/shared/lib/sounds/copy";
+import { errorText } from "@/shared/lib/error-text";
 
 interface ExportMenuProps {
   editor: Editor;
@@ -61,7 +62,7 @@ export function ExportMenu({ editor, path, name, getFrontmatter, getMarkdown = (
         const html = toExportHtml(editor.getHTML(), await exportContext(editor, folderOf(path), name));
         setDialog({ format, html });
       } catch (error) {
-        toast.error(t("내보내지 못했어요: {message}", { message: error instanceof Error ? error.message : String(error) }));
+        toast.error(t("내보내지 못했어요: {message}", { message: errorText(error) }));
       }
       return;
     }
@@ -74,7 +75,7 @@ export function ExportMenu({ editor, path, name, getFrontmatter, getMarkdown = (
         toast.success(t("내보냈어요."), { description: saved, action: { label: t("위치 보기"), onClick: () => void api.export.reveal(saved) } });
       }
     } catch (error) {
-      toast.error(t("내보내지 못했어요: {message}", { message: error instanceof Error ? error.message : String(error) }));
+      toast.error(t("내보내지 못했어요: {message}", { message: errorText(error) }));
     } finally {
       setBusy(false);
     }
@@ -89,7 +90,7 @@ export function ExportMenu({ editor, path, name, getFrontmatter, getMarkdown = (
       playEffect(copySound);
       toast.success(t("서식 있는 글로 복사했어요. 블로그나 메일에 붙여 넣으세요."));
     } catch (error) {
-      toast.error(t("복사하지 못했어요: {message}", { message: error instanceof Error ? error.message : String(error) }));
+      toast.error(t("복사하지 못했어요: {message}", { message: errorText(error) }));
     }
   };
 

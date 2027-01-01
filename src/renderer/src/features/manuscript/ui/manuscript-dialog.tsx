@@ -15,6 +15,7 @@ import { manuscriptSheets, textStats } from "@shared/text-stats";
 
 import { exportManuscript } from "../lib/manuscript-export";
 import { DialogHotkeys } from "@/shared/ui/dialog-hotkeys";
+import { errorText } from "@/shared/lib/error-text";
 
 const formatNumber = (n: number) => n.toLocaleString(intlLocale());
 
@@ -72,7 +73,7 @@ export function ManuscriptDialog({ folder }: { folder: string }) {
 
   const save = (next: ManuscriptConfig) => {
     setConfig(next);
-    api.manuscripts.set(folder, next).catch((error: unknown) => toast.error(t("원고 설정을 저장하지 못했어요: {message}", { message: error instanceof Error ? error.message : String(error) })));
+    api.manuscripts.set(folder, next).catch((error: unknown) => toast.error(t("원고 설정을 저장하지 못했어요: {message}", { message: errorText(error) })));
   };
   const reorder = (from: number, to: number) => {
     if (!config || to < 0 || to >= chapters.length || from === to) return;
@@ -95,7 +96,7 @@ export function ManuscriptDialog({ folder }: { folder: string }) {
       const saved = await exportManuscript(name, folder, included.map((c) => c.note), format);
       if (saved) toast.success(t("원고를 내보냈어요."), { description: saved, action: { label: t("위치 보기"), onClick: () => void api.export.reveal(saved) } });
     } catch (error) {
-      toast.error(t("원고를 내보내지 못했어요: {message}", { message: error instanceof Error ? error.message : String(error) }));
+      toast.error(t("원고를 내보내지 못했어요: {message}", { message: errorText(error) }));
     } finally {
       setBusy(false);
     }

@@ -3,6 +3,7 @@ import { extensionOf, kindOfPath, resolveAttachment, type AttachmentMeta } from 
 import { toast } from "sonner";
 
 import { api } from "@/shared/api/handy-api";
+import { errorText } from "@/shared/lib/error-text";
 
 import { useEditorBridge } from "./use-editor-bridge";
 import { useWorkspaceStore } from "./use-workspace-store";
@@ -27,7 +28,7 @@ export async function attachFromDialog() {
     if (skipped.length > 0) toast.warning(t("지원하지 않는 형식이라 건너뛰었어요: {files}", { files: skipped.join(", ") }));
     await insert(imported);
   } catch (error) {
-    toast.error(t("첨부하지 못했어요: {error}", { error: error instanceof Error ? error.message : String(error) }));
+    toast.error(t("첨부하지 못했어요: {error}", { error: errorText(error) }));
   }
 }
 
@@ -57,7 +58,7 @@ export async function saveFilesAndInsert(files: File[], pos?: number) {
       const data = new Uint8Array(await file.arrayBuffer());
       saved.push(await api.attachments.save(nameForFile(file), data));
     } catch (error) {
-      toast.error(`${file.name || t("파일")}: ${error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(error)}`);
+      toast.error(`${file.name || t("파일")}: ${errorText(error)}`);
     }
   }
   await insert(saved, pos);

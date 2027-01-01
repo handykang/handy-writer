@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { useWorkspaceStore } from "@/entities/note/model/use-workspace-store";
 import { api } from "@/shared/api/handy-api";
 import { t } from "@/shared/i18n/locale-store";
+import { errorText } from "@/shared/lib/error-text";
 
 const REFRESH_DELAY_MS = 1200;
 
@@ -32,11 +33,6 @@ interface GitState {
   sync: () => Promise<void>;
   forcePull: () => Promise<void>;
   forcePush: () => Promise<void>;
-}
-
-function errorText(error: unknown) {
-  const raw = error instanceof Error ? error.message : String(error);
-  return raw.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 }
 
 function indexChanges(status: GitStatus | null) {

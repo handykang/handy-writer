@@ -7,8 +7,7 @@ import { useWorkspaceStore } from "@/entities/note/model/use-workspace-store";
 import { api } from "@/shared/api/handy-api";
 import { t } from "@/shared/i18n/locale-store";
 import { flushAll } from "@/shared/lib/pending-saves";
-
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+import { errorText } from "@/shared/lib/error-text";
 
 /**
  * Cmd/Ctrl+S: 글은 쓰는 대로 저장되므로, 남은 저장을 마저 쓰고 지금 글(과 그 글의 첨부)만 커밋한다.
