@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { serializeNote, splitFrontmatter } from "./frontmatter";
+import { openNote, serializeNote, splitFrontmatter } from "./frontmatter";
 
 describe("splitFrontmatter / serializeNote", () => {
   it("옵시디언 형식의 파일을 바이트 그대로 되돌린다", () => {
@@ -34,5 +34,29 @@ describe("splitFrontmatter / serializeNote", () => {
 
   it("끝의 공백 줄을 줄바꿈 하나로 정리한다", () => {
     expect(serializeNote("", "글\n\n\n")).toBe("글\n");
+  });
+});
+
+describe("openNote", () => {
+  const roundTrip = (raw: string) => {
+    const { frontmatter, body, format } = openNote(raw);
+    return serializeNote(frontmatter, body, format);
+  };
+
+  it.each([
+    ["CRLF", "---\r\na: 1\r\n---\r\n\r\n# 제목\r\n\r\n본문\r\n"],
+    ["BOM", "\uFEFF---\na: 1\n---\n\n본문\n"],
+    ["frontmatter 바로 아래 본문", "---\na: 1\n---\n본문\n"],
+    ["frontmatter 아래 빈 줄 여러 개", "---\na: 1\n---\n\n\n본문\n"],
+    ["frontmatter만", "---\r\na: 1\r\n---\r\n"],
+    ["보통 파일", "글\n\n둘\n"],
+  ])("%s 파일의 모양을 그대로 되돌린다", (_name, raw) => expect(roundTrip(raw)).toBe(raw));
+
+  it("에디터에는 LF와 BOM 없는 글을 넘긴다", () => {
+    expect(openNote("\uFEFF---\r\na: 1\r\n---\r\n본문\r\n")).toMatchObject({ frontmatter: "---\na: 1\n---\n", body: "본문\n" });
+  });
+
+  it("줄바꿈이 섞인 파일은 한쪽으로 바꾸지 않는다", () => {
+    expect(openNote("가\r\n나\n").format.crlf).toBe(false);
   });
 });
