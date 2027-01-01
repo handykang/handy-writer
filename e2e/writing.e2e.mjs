@@ -105,6 +105,8 @@ const manuscript = page.getByRole("dialog", { name: "원고: 책" });
 await manuscript.waitFor();
 const chapters = manuscript.getByRole("list", { name: "장 목록" });
 const chapterNames = () => chapters.locator("button[title$=' 열기']").allTextContents();
+// 저장된 순서를 읽는 동안에는 "불러오는 중…"만 보인다.
+await chapters.locator("button[title$=' 열기']").first().waitFor();
 assert((await chapterNames()).join("|") === "1장|2장|10장", `장은 숫자 크기순으로 늘어놓는다 (${(await chapterNames()).join("|")})`);
 assert(await waitFor(async () => (await manuscript.getByRole("status", { name: "원고 전체 분량" }).textContent()) !== "0자"), "원고 전체 분량을 센다");
 await manuscript.getByRole("button", { name: "10장 위로" }).click();
