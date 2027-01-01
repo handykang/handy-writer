@@ -1,7 +1,7 @@
 import type { MatchRange, SearchResult } from "@shared/search";
 import { splitTerms } from "@shared/search";
 import { ChevronRight, FileText, Folder, Hash, Search, TerminalSquare } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useCommandStore, type Command } from "@/entities/command/model/use-command-store";
 import { useEditorBridge } from "@/entities/note/model/use-editor-bridge";
@@ -53,7 +53,8 @@ export function CommandPalette() {
   const requestRef = useRef(0);
 
   // 입력값은 열 때가 아니라 닫을 때 비운다. 열자마자 빨리 입력한 글자가 지워지지 않게 한다.
-  useEffect(() => {
+  // 명령 모드의 `>`는 창이 그려지기 전에 넣는다. 늦으면 빈 칸이 한 번 비치고, 그사이 친 글자가 지워진다.
+  useLayoutEffect(() => {
     if (open) {
       if (paletteInitial) setQuery(paletteInitial);
       inputRef.current?.focus();
