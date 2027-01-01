@@ -65,6 +65,21 @@ await bar.getByRole("button", { name: "바깥 내용 불러오기" }).click();
 await sleep(1000);
 assert((await page.locator(".note-prose").innerText()).includes("바깥에서 고친 문단.") && read() === theirs, "바깥 내용 불러오기");
 
+// 바깥 변경을 읽는 사이 다른 글의 변경 알림이 이어져도 놓치지 않는다.
+await app.evaluate(({ BrowserWindow }) => {
+  const contents = BrowserWindow.getAllWindows()[0].webContents;
+  const send = contents.send.bind(contents);
+  contents.send = (channel, event, ...rest) => {
+    send(channel, event, ...rest);
+    if (channel === "notes:changed") for (let i = 0; i < 3; i++) send(channel, { ...event, paths: ["다른 글.md"] });
+  };
+});
+fs.writeFileSync(file, theirs.replace("바깥에서 고친 문단.", "바깥에서 고친 문단. 이어서"));
+await sleep(1500);
+assert((await page.locator(".note-prose").innerText()).includes("이어서"), "다른 글의 변경이 바로 이어져도 이 글의 바깥 변경을 불러온다");
+fs.writeFileSync(file, theirs);
+await sleep(1500);
+
 // ── 3. 저장 실패 재시도와 닫기 확인 ──
 await app.evaluate(({ ipcMain }, root) => {
   const fs = process.mainModule.require("node:fs");

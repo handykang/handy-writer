@@ -108,6 +108,27 @@ assert(label === shortcutText({ mac: "⌘K", other: "Ctrl+K" }), `맥은 ⌘, �
 await page.keyboard.press(`${MOD}+/`);
 assert(await waitFor(async () => !(await visible("단축키"))), "다시 누르면 닫힌다");
 
+// ── 명령 팔레트는 첫 화면부터 `>`가 들어 있다 ──
+await page.evaluate(() => {
+  window.__frames = [];
+  const look = () => {
+    const input = document.querySelector("[role='dialog'] input");
+    if (input) window.__frames.push(input.value);
+    window.__look = requestAnimationFrame(look);
+  };
+  look();
+});
+for (let i = 0; i < 10; i++) {
+  await page.keyboard.press(`${MOD}+Shift+P`);
+  await waitFor(() => visible("명령 실행"));
+  await sleep(50);
+  await page.keyboard.press("Escape");
+  await waitFor(async () => !(await visible("명령 실행")));
+}
+const frames = await page.evaluate(() => (cancelAnimationFrame(window.__look), window.__frames));
+const blank = frames.filter((value) => !value.startsWith(">")).length;
+assert(frames.length > 0 && blank === 0, `명령 팔레트를 열 때 빈 칸이 비치지 않는다 (${blank}/${frames.length})`);
+
 // ── 한글 조합 중의 Esc는 창을 닫지 않는다 ──
 await page.keyboard.press(`${MOD}+Shift+P`);
 await waitFor(() => visible("명령 실행"));
