@@ -47,6 +47,8 @@ export interface RenameResult {
 
 export interface WorkspaceInfo {
   root: string | null;
+  /** 지난번에 쓰던 작업 폴더인데 지금은 찾을 수 없는 경로 */
+  missing?: string | undefined;
 }
 
 export interface NotesChangedEvent {

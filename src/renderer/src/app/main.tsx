@@ -13,6 +13,7 @@ import { startIndexSync } from "@/entities/note-index/model/use-note-index-store
 import { useUiStore } from "@/entities/note/model/use-ui-store";
 import { useWorkspaceStore } from "@/entities/note/model/use-workspace-store";
 import { startAppearanceSync } from "@/shared/lib/appearance";
+import { keepEscapeInOpenSelect } from "@/shared/lib/select-escape";
 import { SoundProvider } from "@/shared/lib/sound";
 import { useSoundSettings } from "@/shared/lib/sound-settings";
 import { AppShell } from "@/widgets/app-shell/ui/app-shell";
@@ -62,6 +63,8 @@ function App() {
 
 // 첫 화면이 그려지기 전에 테마·글자 크기를 입혀서 밝은 화면이 잠깐 비치지 않게 한다.
 startAppearanceSync();
+// 앱의 단축키보다 먼저 들어야 해서 화면을 그리기 전에 단다.
+keepEscapeInOpenSelect();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

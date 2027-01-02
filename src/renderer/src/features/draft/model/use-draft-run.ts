@@ -7,6 +7,7 @@ import { create } from "zustand";
 import { collectReferences } from "@/entities/note/model/use-reference-store";
 import { api } from "@/shared/api/handy-api";
 import { t } from "@/shared/i18n/locale-store";
+import { errorText } from "@/shared/lib/error-text";
 
 export type DraftStep = "brief" | "outline" | "draft";
 type Phase = "idle" | "running" | "done" | "error";
@@ -41,11 +42,6 @@ interface DraftState {
   cancel: () => Promise<void>;
   /** 입력값까지 모두 지우고 처음부터 */
   reset: () => void;
-}
-
-function errorText(error: unknown) {
-  const raw = error instanceof Error ? error.message : String(error);
-  return raw.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 }
 
 const IDLE = { phase: "idle" as Phase, runId: null, task: null, error: "", status: "" };

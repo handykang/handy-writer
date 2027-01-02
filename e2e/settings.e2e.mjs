@@ -60,6 +60,34 @@ await page.getByRole("dialog", { name: "Settings" }).getByLabel("Language").sele
 await dialog.waitFor();
 await language.selectOption("system");
 assert((await page.evaluate(() => localStorage.getItem("handy-writer:locale"))) === null, "시스템 언어 따르기를 고르면 고른 언어를 지운다");
+// 키보드로 설정을 바꿔도 포커스는 그 자리에 남는다.
+const outline = dialog.getByLabel("목차 띄우기");
+await outline.focus();
+await page.keyboard.press("Space");
+await sleep(200);
+assert(await outline.evaluate((element) => element === document.activeElement), "스페이스로 체크를 바꿔도 포커스가 그 자리에 있다");
+await page.keyboard.press("Space");
+
+// 펼친 선택창에서 Esc는 목록만 닫고, 고른 값은 키보드로 바꾼다.
+const font = dialog.getByLabel("글꼴");
+const fontOpen = () => font.evaluate((element) => element.matches(":open"));
+await sleep(300);
+await font.focus();
+await page.keyboard.press("Space");
+await sleep(200);
+assert(await fontOpen(), "스페이스로 선택창을 펼친다");
+await page.keyboard.press("Escape");
+await sleep(200);
+assert(!(await fontOpen()) && (await dialog.isVisible()), "펼친 선택창에서 Esc를 누르면 목록만 닫히고 설정은 그대로 있다");
+const fontBefore = await font.inputValue();
+await page.keyboard.press("Space");
+await sleep(200);
+await page.keyboard.press("ArrowDown");
+await page.keyboard.press("Enter");
+await sleep(200);
+assert(!(await fontOpen()) && (await font.inputValue()) !== fontBefore, `화살표와 Enter로 고른다 (${fontBefore} → ${await font.inputValue()})`);
+await font.selectOption(fontBefore);
+
 await page.keyboard.press("Escape");
 
 // 사이드바를 접으면 왼쪽 줄 아래의 톱니바퀴로 연다.

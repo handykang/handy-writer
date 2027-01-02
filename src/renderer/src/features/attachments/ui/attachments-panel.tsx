@@ -13,6 +13,7 @@ import { api } from "@/shared/api/handy-api";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { useT } from "@/shared/i18n/locale-store";
+import { errorText } from "@/shared/lib/error-text";
 
 import { CropDialog } from "./crop-dialog";
 
@@ -348,7 +349,7 @@ export function AttachmentsPanel() {
       const { path, count } = await api.attachments.exportZip(note?.name ?? "", files);
       if (path) toast.success(t("{count}개 파일을 zip으로 저장했어요.", { count }), { description: path, action: { label: t("위치 보기"), onClick: () => void api.export.reveal(path) } });
     } catch (error) {
-      toast.error(t("zip으로 묶지 못했어요: {error}", { error: error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(error) }));
+      toast.error(t("zip으로 묶지 못했어요: {error}", { error: errorText(error) }));
     } finally {
       setZipping(false);
     }

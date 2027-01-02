@@ -136,7 +136,8 @@ export function createMacSelfInstaller({ bundlePath, resourcesPath, workDir, arc
       const file = pickZip(info.files ?? [], arch);
       if (!file) throw new Error("새 버전의 맥용 zip을 찾지 못했어요.");
 
-      await rm(workDir, { recursive: true, force: true });
+      // 받아만 두고 설치하지 못한 앱이 남아 있을 수 있다. Electron의 fs는 app.asar를 폴더로 봐서 지우지 못하므로 rm 명령으로 지운다.
+      if (!(await run("/bin/rm", ["-rf", workDir])).ok) throw new Error("지난번에 받은 업데이트를 지우지 못했어요.");
       await mkdir(workDir, { recursive: true });
       const zip = join(workDir, "update.zip");
       await downloadVerified(fetchImpl, assetUrl(await readFeed(resourcesPath), info.version, file.url), zip, file, onProgress);

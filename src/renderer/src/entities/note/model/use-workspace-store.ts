@@ -13,6 +13,7 @@ import { useUiStore } from "./use-ui-store";
 import { placeSplit } from "../lib/split";
 import { playEffect } from "@/shared/lib/sound-settings";
 import { deleteSound } from "@/shared/lib/sounds/delete";
+import { errorText } from "@/shared/lib/error-text";
 
 const LAST_NOTE_KEY = "handy-writer:last-note";
 const TABS_KEY = "handy-writer:tabs";
@@ -53,10 +54,6 @@ function rememberNote(path: string | null) {
   }
 }
 
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(error);
-}
-
 /** `[[이름#섹션|별칭]]`의 대상에서 노트 이름만 뽑는다. */
 export function linkTargetToName(target: string) {
   return target.split("#")[0]?.trim() ?? "";
@@ -65,6 +62,8 @@ export function linkTargetToName(target: string) {
 interface WorkspaceState {
   ready: boolean;
   root: string | null;
+  /** 지난번 작업 폴더를 찾지 못했으면 그 경로 (시작 화면에서 알린다) */
+  missingRoot: string | null;
   notes: NoteMeta[];
   /** 빈 폴더까지 포함한 폴더 (상대 경로) */
   folders: string[];
@@ -178,6 +177,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
   return {
     ready: false,
     root: null,
+    missingRoot: null,
     notes: [],
     folders: [],
     attachments: [],
@@ -191,9 +191,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
 
     init: async () => {
       try {
-        await loadWorkspace((await api.workspace.get()).root);
+        const { root, missing } = await api.workspace.get();
+        set({ missingRoot: missing ?? null });
+        await loadWorkspace(root);
       } catch (error) {
-        toast.error(errorMessage(error));
+        toast.error(errorText(error));
       }
       set({ ready: true });
 
@@ -238,7 +240,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
           set({ tabs: tabs.filter((tab) => alive.has(tab) || tab === activePath), splitPaths: splitPaths.filter((p) => alive.has(p)) });
         }
       } catch (error) {
-        toast.error(errorMessage(error));
+        toast.error(errorText(error));
       }
     },
 
@@ -328,7 +330,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         activate(meta.path, { replaceTab: false });
         if (folder) set((state) => ({ collapsedFolders: { ...state.collapsedFolders, [folder]: false } }));
       } catch (error) {
-        toast.error(errorMessage(error));
+        toast.error(errorText(error));
       }
     },
 
@@ -350,7 +352,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         await get().refresh();
         return true;
       } catch (error) {
-        toast.error(errorMessage(error));
+        toast.error(errorText(error));
         return false;
       }
     },
@@ -363,7 +365,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         remap((p) => (p === path ? null : p));
         await get().refresh();
       } catch (error) {
-        toast.error(errorMessage(error));
+        toast.error(errorText(error));
       }
     },
 
@@ -375,7 +377,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         if (folder) set((state) => ({ collapsedFolders: { ...state.collapsedFolders, [folder]: false } }));
         await get().refresh({ attachments: false });
       } catch (error) {
-        toast.error(errorMessage(error));
+        toast.error(errorText(error));
       }
     },
 
@@ -386,7 +388,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         await get().refresh({ attachments: false });
         await get().openNote(meta.path);
       } catch (error) {
-        toast.error(errorMessage(error));
+        toast.error(errorText(error));
       }
     },
 
@@ -397,7 +399,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         await get().refresh({ attachments: false });
         return path;
       } catch (error) {
-        toast.error(errorMessage(error));
+        toast.error(errorText(error));
         return null;
       }
     },
@@ -415,7 +417,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         await get().refresh({ attachments: false });
         return true;
       } catch (error) {
-        toast.error(errorMessage(error));
+        toast.error(errorText(error));
         return false;
       }
     },
@@ -438,7 +440,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         await get().refresh({ attachments: false });
         return true;
       } catch (error) {
-        toast.error(errorMessage(error));
+        toast.error(errorText(error));
         return false;
       }
     },
@@ -452,7 +454,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         remap((p) => (inside(p) ? null : p));
         await get().refresh();
       } catch (error) {
-        toast.error(errorMessage(error));
+        toast.error(errorText(error));
       }
     },
 

@@ -8,6 +8,7 @@ import { rich } from "@/shared/i18n/rich";
 import { diffVersions } from "@/shared/lib/text-diff";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
+import { errorText } from "@/shared/lib/error-text";
 
 import { CLAUDE_CLI_MODEL_PRESETS } from "@shared/ai";
 import { parseRevisionNote, type RevisionNote } from "@shared/ai-prompt";
@@ -501,7 +502,7 @@ function QuickModelSwitch() {
         openaiModel: settings.openaiModel,
       });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      toast.error(errorText(error));
     } finally {
       setBusy(false);
     }

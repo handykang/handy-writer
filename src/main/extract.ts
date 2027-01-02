@@ -1,6 +1,4 @@
 import { BrowserWindow, session } from "electron";
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 
 import { youtubeVideoId } from "../shared/draft-sources";
 import { cleanTitle, MAX_EXTRACT_HTML, normalizeExtractUrl, textToParagraphs, type ExtractResult } from "../shared/extract";
@@ -13,17 +11,9 @@ const SETTLE_MS = 800;
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
-let readabilitySource: string | null = null;
-
-/** Readability(파이어폭스 읽기 보기의 본문 추출기) 원본. 페이지 안에 넣어서 돌린다. */
-function readability() {
-  readabilitySource ??= readFileSync(createRequire(import.meta.url).resolve("@mozilla/readability/Readability.js"), "utf8");
-  return readabilitySource;
-}
-
 /** 페이지 안에서 Readability로 본문을 뽑는다. 원본 문서를 건드리지 않게 복사본에서 돌린다. */
-const extractScript = () => `(() => {
-  ${readability()}
+const extractScript = (readability: string) => `(() => {
+  ${readability}
   const parsed = new Readability(document.cloneNode(true)).parse();
   if (!parsed) return null;
   return {
@@ -75,7 +65,9 @@ async function extractPage(url: string): Promise<ExtractResult> {
       throw new Error(`페이지에 연결하지 못했어요. 주소와 인터넷 연결을 확인해 주세요.${code ? ` (${code})` : ""}`);
     });
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
-    const result = (await win.webContents.executeJavaScript(extractScript(), true)) as Omit<ExtractResult, "url"> | null;
+    // Readability(파이어폭스 읽기 보기의 본문 추출기) 원본을 페이지 안에 넣어서 돌린다.
+    const { default: readability } = await import("@mozilla/readability/Readability.js?raw");
+    const result = (await win.webContents.executeJavaScript(extractScript(readability), true)) as Omit<ExtractResult, "url"> | null;
     if (!result || !result.html || !result.html.replace(/<[^>]*>/g, "").trim()) {
       throw new Error("이 페이지에서 본문을 찾지 못했어요.");
     }

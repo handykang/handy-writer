@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/shared/ui/button";
 import { useT } from "@/shared/i18n/locale-store";
+import { errorText } from "@/shared/lib/error-text";
 
 import { polishSentence, type PolishRun, type SentenceRange } from "../lib/ai-polish";
 import type { SpellTarget } from "../lib/spell-check";
@@ -45,7 +46,7 @@ export function SpellPopover({ target, onApply, getSentence, onApplyPolished, no
     runRef.current = run;
     run.result
       .then((result) => runRef.current === run && setAi({ phase: "done", sentence, result }))
-      .catch((error: unknown) => runRef.current === run && setAi({ phase: "error", sentence, error: error instanceof Error ? error.message : String(error) }));
+      .catch((error: unknown) => runRef.current === run && setAi({ phase: "error", sentence, error: errorText(error) }));
   };
   const cancelPolish = () => {
     runRef.current?.cancel();

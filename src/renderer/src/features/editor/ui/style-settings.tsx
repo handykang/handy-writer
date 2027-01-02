@@ -7,6 +7,7 @@ import { Button } from "@/shared/ui/button";
 import { useT } from "@/shared/i18n/locale-store";
 import { parseStyleDictionary, STYLE_DICTIONARY_PATH, STYLE_DICTIONARY_TEMPLATE, STYLE_GROUPS } from "@shared/style-lint";
 import { DialogHotkeys } from "@/shared/ui/dialog-hotkeys";
+import { errorText } from "@/shared/lib/error-text";
 
 /** 문장 다듬기 설정: 긴 문장 기준, 규칙별 켜고 끄기, 작업 폴더의 내 표기 사전 편집 */
 export function StyleSettings({ onClose }: { onClose: () => void }) {
@@ -28,7 +29,7 @@ export function StyleSettings({ onClose }: { onClose: () => void }) {
       toast.success(t("다듬기 설정을 저장했어요."));
       onClose();
     } catch (error) {
-      toast.error(t("저장하지 못했어요: {message}", { message: error instanceof Error ? error.message : String(error) }));
+      toast.error(t("저장하지 못했어요: {message}", { message: errorText(error) }));
     } finally {
       setSaving(false);
     }

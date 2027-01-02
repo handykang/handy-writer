@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
 import { listProps, removeProp, renameProp, setProp, type FrontmatterProp } from "@shared/frontmatter-props";
 import { useT } from "@/shared/i18n/locale-store";
+import { errorText } from "@/shared/lib/error-text";
 
 const OPEN_KEY = "handy-writer:properties-open";
 
@@ -130,7 +131,7 @@ export function NoteProperties({ frontmatter, onChange, disabled = false }: { fr
       const next = change();
       if (next !== frontmatter) onChange(next);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      toast.error(errorText(error));
     }
   };
 

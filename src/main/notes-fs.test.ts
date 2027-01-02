@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -48,6 +48,27 @@ describe("writeNote / readNote", () => {
     await writeNote(root, "새/글.md", "안녕");
     expect(await readNote(root, "새/글.md")).toBe("안녕");
     expect((await listNotes(root)).map((n) => n.path)).toEqual(["새/글.md"]);
+  });
+
+  it("쓰지 못하면 오류를 알리고 임시 파일을 남기지 않는다", async () => {
+    // 같은 이름의 폴더가 있으면 마지막에 바꿔 끼우는 데서 실패한다.
+    await mkdir(join(root, "막힘.md"));
+    await writeFile(join(root, "막힘.md", "안"), "");
+    await expect(writeNote(root, "막힘.md", "내용")).rejects.toThrow();
+    expect(await readdir(root)).toEqual(["막힘.md"]);
+  });
+
+  it("같은 글을 겹쳐 써도 서로의 임시 파일을 건드리지 않는다", async () => {
+    await Promise.all(Array.from({ length: 20 }, (_, i) => writeNote(root, "글.md", `${i}`.repeat(1000))));
+    expect(await readdir(root)).toEqual(["글.md"]);
+    expect(await readNote(root, "글.md")).toMatch(/^(\d+)\1+$/);
+  });
+
+  it("파일 권한을 그대로 둔다", async () => {
+    await writeNote(root, "비밀.md", "하나");
+    await chmod(join(root, "비밀.md"), 0o600);
+    await writeNote(root, "비밀.md", "둘");
+    expect((await stat(join(root, "비밀.md"))).mode & 0o777).toBe(0o600);
   });
 
   it(".md가 아닌 파일은 거부한다", async () => {

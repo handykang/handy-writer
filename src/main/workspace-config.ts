@@ -1,6 +1,9 @@
 import { app } from "electron";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+
+import type { WorkspaceInfo } from "../shared/types";
+import { writeFileAtomic } from "./atomic-write";
 
 interface Config {
   workspaceRoot: string | null;
@@ -18,13 +21,17 @@ async function readConfig(): Promise<Config | null> {
   }
 }
 
-async function writeConfig(config: Config) {
-  await mkdir(app.getPath("userData"), { recursive: true });
-  await writeFile(configPath(), JSON.stringify(config, null, 2), "utf8");
-}
+const writeConfig = (config: Config) => writeFileAtomic(configPath(), JSON.stringify(config, null, 2));
 
-export async function loadWorkspaceRoot(): Promise<string | null> {
-  return (await readConfig())?.workspaceRoot ?? null;
+/**
+ * 지난번에 고른 작업 폴더. 폴더를 옮겼거나 외장 디스크가 빠져 있으면 root 대신 missing으로 알린다.
+ * 설정은 지우지 않으므로 폴더가 돌아오면 다음에 그대로 열린다.
+ */
+export async function loadWorkspaceRoot(): Promise<WorkspaceInfo> {
+  const saved = (await readConfig())?.workspaceRoot ?? null;
+  if (saved === null) return { root: null };
+  const found = await stat(saved).then((info) => info.isDirectory(), () => false);
+  return found ? { root: saved } : { root: null, missing: saved };
 }
 
 export async function saveWorkspaceRoot(workspaceRoot: string | null) {

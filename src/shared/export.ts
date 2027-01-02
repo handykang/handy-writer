@@ -161,9 +161,6 @@ export function documentCss(options: PageOptions = DEFAULT_PAGE_OPTIONS) {
   return `${BASE_CSS}@media print { ${printRules(options)} }\n@page { size: ${paper.width}mm ${paper.height}mm; margin: ${options.marginY}mm ${options.marginX}mm; }\n`;
 }
 
-/** 기본 설정의 문서 CSS */
-export const DOCUMENT_CSS = documentCss();
-
 /** 본문 HTML에 제목과 스타일을 입혀 어디서나 열리는 한 장짜리 문서로 만든다. */
 export function buildHtmlDocument(name: string, bodyHtml: string, options: PageOptions = DEFAULT_PAGE_OPTIONS) {
   const title = escapeHtml(name);

@@ -1,19 +1,5 @@
-import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-} from "react";
-import {
-  registerSoundSettings,
-  retainAudioContext,
-  type SoundSettingsEntry,
-} from "@/shared/lib/audio-context";
-import type { PlayOptions, Sound } from "@/shared/lib/sounds/engine";
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
+import { registerSoundSettings, type SoundSettingsEntry } from "@/shared/lib/audio-context";
 
 export interface SoundSettings {
   /** False mutes every beUI sound under the provider. */
@@ -59,41 +45,4 @@ export function SoundProvider({
   }, [depth, enabled, volume]);
 
   return <SoundContext.Provider value={value}>{children}</SoundContext.Provider>;
-}
-
-export function useSoundSettings(): SoundSettings {
-  return useContext(SoundContext);
-}
-
-export interface UseSoundOptions {
-  /** False makes `play` do nothing, for a component's `sound` prop. */
-  enabled?: boolean;
-  /** 0 to 1 for this sound, on top of the provider volume. */
-  volume?: number;
-}
-
-/**
- * A stable `play()` for one sound. It does nothing while disabled or muted,
- * and keeps the shared audio context warm only while it can play.
- */
-export function useSound(sound: Sound, { enabled = true, volume = 1 }: UseSoundOptions = {}) {
-  const settings = useSoundSettings();
-  const on = enabled && settings.enabled && settings.volume > 0 && volume > 0;
-  // Read by the stable callback, so a caller's effects don't re-run when
-  // the settings change.
-  const latest = useRef({ on, volume, sound });
-  useLayoutEffect(() => {
-    latest.current = { on, volume, sound };
-  });
-
-  useEffect(() => {
-    if (!on) return;
-    return retainAudioContext();
-  }, [on]);
-
-  return useCallback((options?: PlayOptions) => {
-    const current = latest.current;
-    if (!current.on) return;
-    current.sound.play({ ...options, volume: (options?.volume ?? 1) * current.volume });
-  }, []);
 }

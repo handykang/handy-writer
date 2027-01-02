@@ -3,6 +3,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
 import { ATTACHMENT_DIR } from "../shared/attachments";
 import type { NoteMeta } from "../shared/types";
+import { writeFileAtomic } from "./atomic-write";
 
 const NOTE_EXT = ".md";
 const IGNORED_DIRS = new Set(["node_modules"]);
@@ -68,14 +69,9 @@ export async function readNote(root: string, relPath: string) {
   return readFile(resolveInside(root, relPath), "utf8");
 }
 
-/** 임시 파일에 쓴 뒤 이름을 바꿔서, 쓰는 도중에 다른 프로그램이 반쯤 쓰인 파일을 읽지 않게 한다. */
 export async function writeNote(root: string, relPath: string, content: string) {
   assertNotePath(relPath);
-  const abs = resolveInside(root, relPath);
-  await mkdir(dirname(abs), { recursive: true });
-  const tmp = join(dirname(abs), `.${basename(abs)}.${process.pid}.tmp`);
-  await writeFile(tmp, content, "utf8");
-  await rename(tmp, abs);
+  await writeFileAtomic(resolveInside(root, relPath), content);
 }
 
 async function exists(abs: string) {

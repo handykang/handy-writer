@@ -1,9 +1,22 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+
+// Electron의 fs는 app.asar 파일을 폴더로 봐서, 그것이 든 폴더를 지우지 못한다.
+vi.mock("node:fs/promises", async (original) => {
+  const fs = await original<typeof import("node:fs/promises")>();
+  return {
+    ...fs,
+    rm: async (path: string, options?: Parameters<typeof fs.rm>[1]) => {
+      const left = existsSync(path) && statSync(path).isDirectory() && readdirSync(path, { recursive: true }).some((name) => String(name).endsWith("app.asar"));
+      if (left) throw Object.assign(new Error(`ENOTEMPTY: directory not empty, rm '${path}'`), { code: "ENOTEMPTY" });
+      await fs.rm(path, options);
+    },
+  };
+});
 
 import { assetUrl, bundlePathOf, createMacSelfInstaller, downloadVerified, pickZip, readFeed, SWAP_SCRIPT } from "./mac-self-update";
 
@@ -91,6 +104,24 @@ describe.runIf(process.platform === "darwin")("맥에서 실제로 받아서 바
     expect(existsSync(next)).toBe(false);
     expect(spawnSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", installed]).status).toBe(0);
     expect(quit).not.toHaveBeenCalled();
+  });
+
+  it("지난번에 받다 만 앱이 남아 있어도 새로 받는다", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hw-left-"));
+    for (const name of ["installed", "build", "resources"]) mkdirSync(join(root, name));
+    const installed = fakeApp(join(root, "installed"), "0.1.0");
+    const zip = join(root, "new.zip");
+    execFileSync("/usr/bin/ditto", ["-c", "-k", "--keepParent", fakeApp(join(root, "build"), "0.2.0"), zip]);
+    writeFileSync(join(root, "resources", "app-update.yml"), "owner: o\nrepo: r\nprovider: github\n");
+    const left = join(root, "work", "app", "Handy Writer.app", "Contents", "Resources");
+    mkdirSync(left, { recursive: true });
+    writeFileSync(join(left, "app.asar"), "지난번 것");
+
+    const data = readFileSync(zip);
+    const installer = createMacSelfInstaller({ bundlePath: installed, resourcesPath: join(root, "resources"), workDir: join(root, "work"), arch: "arm64", fetch: serve(data), quit: () => {} });
+    await installer.download({ version: "0.2.0", files: [{ url: "a-arm64.zip", sha512: sha512(data) }] }, () => {});
+    expect(readFileSync(join(left, "marker.txt"), "utf8")).toBe("0.2.0");
+    expect(existsSync(join(left, "app.asar"))).toBe(false);
   });
 
   it("받은 앱의 서명이 깨졌으면 설치하지 않는다", async () => {

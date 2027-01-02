@@ -15,29 +15,52 @@ export interface TextStats {
   sheets: number;
 }
 
+/** 글 조각을 센 값. 줄 단위로 나눈 조각끼리는 그대로 더하면 글 전체를 센 것과 같다. */
+export interface TextCounts {
+  chars: number;
+  charsNoSpace: number;
+  /** 원고지 줄 수 */
+  rows: number;
+}
+
 /**
- * 200자 원고지 매수. 문단마다 첫 칸을 비우고 새 줄에서 시작하는 원고지 규칙대로 센다.
- * 그래서 글자 수 ÷ 200보다 조금 많다 (문단이 많을수록 더).
+ * 원고지 줄 수. 문단마다 첫 칸을 비우고 새 줄에서 시작하는 원고지 규칙대로 센다.
+ * 그래서 매수가 글자 수 ÷ 200보다 조금 많다 (문단이 많을수록 더).
  */
-export function manuscriptSheets(text: string) {
+function manuscriptRows(text: string) {
   let rows = 0;
   for (const paragraph of text.split(/\r?\n/)) {
     const length = [...paragraph.trim()].length;
     if (length > 0) rows += Math.ceil((length + 1) / SHEET_COLUMNS);
   }
-  return Math.round((rows / SHEET_ROWS) * 10) / 10;
+  return rows;
 }
 
-export function textStats(text: string): TextStats {
-  const chars = [...text.replace(/[\r\n]+/g, "")].length;
-  const charsNoSpace = [...text.replace(/\s+/g, "")].length;
+const sheetsOf = (rows: number) => Math.round((rows / SHEET_ROWS) * 10) / 10;
+
+/** 200자 원고지 매수 */
+export const manuscriptSheets = (text: string) => sheetsOf(manuscriptRows(text));
+
+export function countText(text: string): TextCounts {
+  return {
+    chars: [...text.replace(/[\r\n]+/g, "")].length,
+    charsNoSpace: [...text.replace(/\s+/g, "")].length,
+    rows: manuscriptRows(text),
+  };
+}
+
+export const addCounts = (a: TextCounts, b: TextCounts): TextCounts => ({ chars: a.chars + b.chars, charsNoSpace: a.charsNoSpace + b.charsNoSpace, rows: a.rows + b.rows });
+
+export function statsOf({ chars, charsNoSpace, rows }: TextCounts): TextStats {
   return {
     chars,
     charsNoSpace,
     readMinutes: charsNoSpace === 0 ? 0 : Math.max(1, Math.round(charsNoSpace / CHARS_PER_MINUTE)),
-    sheets: manuscriptSheets(text),
+    sheets: sheetsOf(rows),
   };
 }
+
+export const textStats = (text: string): TextStats => statsOf(countText(text));
 
 /** 글의 목표 분량. frontmatter의 `goal: 3000`(글자, 공백 포함) 또는 `goal: 15매`(200자 원고지) */
 export interface WritingGoal {

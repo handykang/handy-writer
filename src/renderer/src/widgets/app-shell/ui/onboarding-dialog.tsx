@@ -7,6 +7,7 @@ import { APP_HOTKEYS } from "@/shared/lib/hotkeys";
 import { shortcutLabel } from "@/shared/lib/shortcut";
 import { Button } from "@/shared/ui/button";
 import { DialogHotkeys } from "@/shared/ui/dialog-hotkeys";
+import { focusOnMount } from "@/shared/lib/focus-on-mount";
 
 export const ONBOARDED_KEY = "handy-writer:onboarded";
 
@@ -73,7 +74,7 @@ export function OnboardingDialog() {
           aria-modal="true"
           aria-label={t("Handy Writer 시작 안내")}
           tabIndex={-1}
-          ref={(el) => el?.focus()}
+          ref={focusOnMount}
           className="w-full max-w-md space-y-4 rounded-xl border bg-card px-6 py-5 text-sm shadow-2xl outline-none"
           onMouseDown={(event) => event.stopPropagation()}
           onKeyDown={(event) => {

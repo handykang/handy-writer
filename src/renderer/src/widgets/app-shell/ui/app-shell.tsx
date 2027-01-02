@@ -12,18 +12,14 @@ import { api } from "@/shared/api/handy-api";
 import { flushAll, unsavedPaths } from "@/shared/lib/pending-saves";
 import { useAppHotkeys } from "../model/use-app-hotkeys";
 import { APP_HOTKEYS } from "@/shared/lib/hotkeys";
+import { lazyView } from "@/shared/lib/lazy-view";
 import { useSoundSettings } from "@/shared/lib/sound-settings";
 import { typewriterToggleSound } from "@/shared/lib/sounds/typewriter";
 import { unlockAudioContext } from "@/shared/lib/typewriter-sound";
 import { shortcutLabel } from "@/shared/lib/shortcut";
-import { DraftDialog } from "@/features/draft/ui/draft-dialog";
 import { LogPanel } from "@/features/log/ui/log-panel";
 import { NoteEditor } from "@/features/editor/ui/note-editor";
-import { ExtractDialog } from "@/features/editor/ui/extract-dialog";
-import { StyleSettings } from "@/features/editor/ui/style-settings";
-import { HistoryView } from "@/features/history/ui/history-view";
 import { RevisionView } from "@/features/ai/ui/revision-view";
-import { GraphView } from "@/features/graph/ui/graph-view";
 import { Sidebar } from "@/features/note-list/ui/sidebar";
 import { OutlinePanel } from "@/features/outline/ui/outline-panel";
 import { TemplateDialogs } from "@/features/templates/ui/template-dialogs";
@@ -35,11 +31,18 @@ import { TabBar } from "@/features/note-tabs/ui/tab-bar";
 import { EditorArea } from "./editor-area";
 import { buildCommands } from "../model/commands";
 import { OnboardingDialog, wasOnboarded } from "./onboarding-dialog";
-import { ManuscriptDialog } from "@/features/manuscript/ui/manuscript-dialog";
 import { RightPanel } from "./right-panel";
-import { HelpDialog } from "./help-dialog";
-import { SettingsDialog } from "./settings-dialog";
-import { ShortcutsDialog } from "./shortcuts-dialog";
+
+// 자주 열지 않는 화면은 열 때 불러온다.
+const DraftDialog = lazyView(() => import("@/features/draft/ui/draft-dialog").then((m) => m.DraftDialog));
+const ExtractDialog = lazyView(() => import("@/features/editor/ui/extract-dialog").then((m) => m.ExtractDialog));
+const StyleSettings = lazyView(() => import("@/features/editor/ui/style-settings").then((m) => m.StyleSettings));
+const HistoryView = lazyView(() => import("@/features/history/ui/history-view").then((m) => m.HistoryView));
+const GraphView = lazyView(() => import("@/features/graph/ui/graph-view").then((m) => m.GraphView));
+const ManuscriptDialog = lazyView(() => import("@/features/manuscript/ui/manuscript-dialog").then((m) => m.ManuscriptDialog));
+const HelpDialog = lazyView(() => import("./help-dialog").then((m) => m.HelpDialog));
+const SettingsDialog = lazyView(() => import("./settings-dialog").then((m) => m.SettingsDialog));
+const ShortcutsDialog = lazyView(() => import("./shortcuts-dialog").then((m) => m.ShortcutsDialog));
 
 /** 이보다 좁은 창에서는 오른쪽 패널을 저절로 접는다 */
 const NARROW_WINDOW = 1000;
@@ -48,6 +51,7 @@ function WelcomeScreen() {
   const t = useT();
   const chooseFolder = useWorkspaceStore((state) => state.chooseFolder);
   const useDefaultFolder = useWorkspaceStore((state) => state.useDefaultFolder);
+  const missingRoot = useWorkspaceStore((state) => state.missingRoot);
 
   return (
     <div className="flex h-screen flex-col items-center justify-center gap-6 px-6 text-center">
@@ -58,6 +62,12 @@ function WelcomeScreen() {
           {t("글은 작업 폴더에 마크다운(.md) 파일로 저장돼요. Obsidian 볼트나 git 저장소 폴더를 그대로 선택해도 돼요.")}
         </p>
       </div>
+      {missingRoot && (
+        <div role="alert" className="max-w-md rounded-lg border bg-muted/50 px-4 py-3 text-sm">
+          <p>{t("지난번에 쓰던 작업 폴더를 찾지 못했어요. 옮겼다면 다시 고르고, 외장 디스크에 있다면 연결한 뒤 앱을 다시 켜 주세요.")}</p>
+          <p className="mt-1 break-all text-muted-foreground">{missingRoot}</p>
+        </div>
+      )}
       <div className="flex gap-2">
         <Button onClick={() => void chooseFolder()}>
           <FolderOpen /> {t("작업 폴더 선택")}

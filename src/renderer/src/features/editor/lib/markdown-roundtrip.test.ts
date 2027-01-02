@@ -122,3 +122,21 @@ describe("코드블록", () => {
     editor.destroy();
   });
 });
+
+it("글을 여러 번 열고 닫아도 마크다운 규칙이 쌓이지 않는다", () => {
+  const rulesAfterOpening = () => {
+    const editor = new Editor({
+      element: document.createElement("div"),
+      extensions: createExtensions({ getNoteNames: () => [], onNavigate: () => {}, isResolved: () => true, onTagClick: () => {}, renderEmbeds: false }),
+      content: "본문 [[링크]]",
+      contentType: "markdown",
+    });
+    const { block = [], inline = [] } = editor.markdown!.instance.defaults.extensions ?? {};
+    editor.destroy();
+    return block.length + inline.length;
+  };
+  const first = rulesAfterOpening();
+  expect(first).toBeGreaterThan(0);
+  rulesAfterOpening();
+  expect(rulesAfterOpening()).toBe(first);
+});

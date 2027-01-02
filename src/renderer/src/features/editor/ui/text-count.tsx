@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/shared/lib/utils";
 import { intlLocale, useT } from "@/shared/i18n/locale-store";
-import { goalProgress, textStats, type WritingGoal } from "@shared/text-stats";
+import { goalProgress, type TextStats, type WritingGoal } from "@shared/text-stats";
 
-const BLOCK = "\n";
+import { docStats, rangeStats } from "../lib/doc-stats";
+
 const fmt = (n: number) => n.toLocaleString(intlLocale());
 
 interface TextCountProps {
@@ -24,8 +25,8 @@ export function TextCount({ editor, goal, onGoalChange }: TextCountProps) {
     selector: ({ editor: e }) => {
       const { from, to, empty } = e.state.selection;
       return {
-        total: textStats(e.state.doc.textBetween(0, e.state.doc.content.size, BLOCK, " ")),
-        selected: empty ? null : textStats(e.state.doc.textBetween(from, to, BLOCK, " ")),
+        total: docStats(e.state.doc),
+        selected: empty ? null : rangeStats(e.state.doc, from, to),
       };
     },
   });
@@ -76,7 +77,7 @@ export function TextCount({ editor, goal, onGoalChange }: TextCountProps) {
   );
 }
 
-function StatsPopover({ total, goal, progress, onGoalChange }: { total: ReturnType<typeof textStats>; goal: WritingGoal | null; progress: number; onGoalChange: TextCountProps["onGoalChange"] }) {
+function StatsPopover({ total, goal, progress, onGoalChange }: { total: TextStats; goal: WritingGoal | null; progress: number; onGoalChange: TextCountProps["onGoalChange"] }) {
   const t = useT();
   const [unit, setUnit] = useState<WritingGoal["unit"]>(goal?.unit ?? "chars");
   const [value, setValue] = useState(goal ? String(goal.value) : "");

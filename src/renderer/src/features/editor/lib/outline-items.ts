@@ -195,12 +195,16 @@ export function findActivePosInView(
   threshold = IN_VIEW_THRESHOLD_PX,
 ): number | null {
   const top = scroller?.getBoundingClientRect().top ?? 0;
-  let current: number | null = null;
-  for (const item of items) {
-    const dom = resolveNodeElement(editor, item.pos);
-    if (dom && dom.getBoundingClientRect().top - top <= threshold) current = item.pos;
+  // 항목은 위에서 아래로 놓이므로 이분 탐색으로 몇 개만 잰다 (스크롤 중 프레임마다 불린다).
+  let low = 0;
+  let high = items.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    const dom = resolveNodeElement(editor, items[middle]!.pos);
+    if (dom && dom.getBoundingClientRect().top - top <= threshold) low = middle + 1;
+    else high = middle;
   }
-  return current;
+  return items[low - 1]?.pos ?? null;
 }
 
 /**

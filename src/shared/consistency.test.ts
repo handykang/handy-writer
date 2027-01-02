@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checkConsistency } from "./consistency";
+import { checkConsistency, createConsistencyChecker } from "./consistency";
 
 const flat = (blocks: string[]) =>
   [...checkConsistency(blocks).entries()].flatMap(([block, issues]) => issues.map((i) => ({ block, text: i.text, to: i.replacement })));
@@ -36,5 +36,22 @@ describe("checkConsistency", () => {
 
   it("코드와 주소는 보지 않는다", () => {
     expect(flat(["`웹 사이트` 와 https://웹사이트.com", "웹사이트를 본다."])).toEqual([]);
+  });
+});
+
+describe("createConsistencyChecker", () => {
+  const texts = ["웹사이트를 만든다", "웹 사이트는 쉽다", "email을 보낸다", "e-mail 주소", "웹사이트 글쓰기", "글 쓰기와 글쓰기", "JavaScript와 Javascript", "오늘은 쉰다", ""];
+
+  it("문단을 넣고 빼고 고치며 이어 검사해도 처음부터 검사한 것과 같다", () => {
+    const check = createConsistencyChecker();
+    let seed = 7;
+    const random = (n: number) => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) >> 8) % n;
+    let blocks: string[] = [];
+    for (let step = 0; step < 300; step++) {
+      blocks = [...blocks];
+      const added = Array.from({ length: random(3) }, () => texts[random(texts.length)]!);
+      blocks.splice(random(blocks.length + 1), blocks.length > 12 ? 5 : random(3), ...added);
+      expect(check(blocks)).toEqual(checkConsistency(blocks));
+    }
   });
 });

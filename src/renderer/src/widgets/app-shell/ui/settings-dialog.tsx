@@ -28,6 +28,7 @@ import { playEffect, useSoundSettings } from "@/shared/lib/sound-settings";
 import { copySound } from "@/shared/lib/sounds/copy";
 import { unlockAudioContext } from "@/shared/lib/typewriter-sound";
 import { DialogHotkeys } from "@/shared/ui/dialog-hotkeys";
+import { focusOnMount } from "@/shared/lib/focus-on-mount";
 
 /** 설정창 왼쪽 목차의 한 칸 */
 interface NavItem {
@@ -172,7 +173,7 @@ export function SettingsDialog() {
           aria-modal="true"
           aria-label={t("설정")}
           tabIndex={-1}
-          ref={(el) => el?.focus({ preventScroll: true })}
+          ref={focusOnMount}
           className="flex h-[min(720px,92vh)] w-full max-w-3xl overflow-hidden rounded-xl border bg-card text-sm shadow-2xl outline-none"
           onMouseDown={(event) => event.stopPropagation()}
         >

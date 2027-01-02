@@ -14,7 +14,7 @@ import { useNoteIndexStore } from "@/entities/note-index/model/use-note-index-st
 import { useUiStore } from "@/entities/note/model/use-ui-store";
 import { useWorkspaceStore } from "@/entities/note/model/use-workspace-store";
 import { api } from "@/shared/api/handy-api";
-import { serializeNote, splitFrontmatter } from "@shared/frontmatter";
+import { DEFAULT_FORMAT, openNote, serializeNote } from "@shared/frontmatter";
 import { addFrontmatterTags } from "@shared/frontmatter-tags";
 import { formatGoal, parseGoal, setFrontmatterLine, type WritingGoal } from "@shared/text-stats";
 import { issueKey } from "@shared/spellcheck";
@@ -29,9 +29,10 @@ import { ReadAloudBar } from "@/features/read-aloud/ui/read-aloud";
 
 import { createExtensions } from "../lib/create-extensions";
 import { createEditorBridge } from "../lib/editor-bridge";
+import { NoteSaver, type SaveStatus } from "../lib/note-saver";
 import { createSourceKeeper } from "../lib/source-keeper";
 import { FOCUS_REFRESH } from "../lib/focus-mode";
-import { titleEchoSize } from "../lib/title-echo";
+import { TITLE_ECHO_REFRESH, titleEchoSize } from "../lib/title-echo";
 import { SPELL_REFRESH, type SpellTarget } from "../lib/spell-check";
 import { ContextMenu } from "@/shared/ui/context-menu";
 import { koreanToolsOn, useKoreanTools, useT } from "@/shared/i18n/locale-store";
@@ -54,18 +55,13 @@ import { sentenceAround, type SentenceRange } from "../lib/ai-polish";
 import { SpellPopover } from "./spell-popover";
 import { isTypingSoundEnabled } from "@/shared/lib/sound-settings";
 import { classifyTypingKey, createTypingSoundGate, playTypewriterKey } from "@/shared/lib/typewriter-sound";
+import { errorText } from "@/shared/lib/error-text";
 import { TypewriterLampBackdrop, TypewriterLampForeground, useTypewriterLamp } from "./typewriter-lamp-overlay";
 
 const SPELL_HOVER_CLOSE_MS = 250;
 
 /** 타자기 스크롤에서 커서 줄을 놓는 높이 (스크롤 영역 위에서부터의 비율) */
 const TYPEWRITER_LINE = 0.45;
-const SAVE_DELAY_MS = 600;
-
-type SaveStatus = "loading" | "saved" | "saving" | "error" | "conflict";
-
-/** 저장에 실패하면 이 간격(초)으로 다시 시도한다. 마지막 간격을 계속 쓴다. */
-const RETRY_SECONDS = [2, 4, 8, 16, 30];
 
 const STATUS_LABEL: Record<SaveStatus, string> = {
   loading: "불러오는 중…",
@@ -102,9 +98,8 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
   const frontmatterRef = useRef("");
   // 아래 막대의 목표 분량이 frontmatter를 따라 다시 그려지도록 상태로도 들고 있는다.
   const [frontmatter, setFrontmatter] = useState("");
-  const lastSavedRef = useRef<string | null>(null);
-  const dirtyRef = useRef(false);
-  const timerRef = useRef<number | undefined>(undefined);
+  /** 저장할 때 되돌릴 파일 모양 (줄바꿈 종류, BOM, frontmatter 아래 빈 줄) */
+  const formatRef = useRef(DEFAULT_FORMAT);
 
   const nameRef = useRef(name);
   nameRef.current = name;
@@ -159,10 +154,30 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
     [],
   );
 
-  const flushRef = useRef<() => Promise<void>>(async () => {});
   // 저장할 때 손대지 않은 블록은 원문 그대로 쓴다 (표 간격, 주소 표기 등이 바뀌지 않게).
   const keeperRef = useRef<ReturnType<typeof createSourceKeeper> | null>(null);
   const toMarkdown = () => keeperRef.current?.serialize() ?? editor?.getMarkdown() ?? "";
+  /** 지금 내용을 파일 전체로 */
+  const toFile = () => serializeNote(frontmatterRef.current, toMarkdown(), formatRef.current);
+
+  // 충돌: 저장하지 않은 내 변경이 있는데 다른 프로그램이 같은 글을 바꿨다.
+  const [conflict, setConflict] = useState<string | null>(null);
+  const toFileRef = useRef<() => string | null>(() => null);
+  const [saver] = useState(
+    () =>
+      new NoteSaver({
+        read: () => api.notes.read(path),
+        write: (content) => api.notes.write(path, content),
+        serialize: () => toFileRef.current(),
+        onStatus: (next) => {
+          setStatus(next);
+          setConflict(saver.conflict);
+        },
+        onWritten: (content) => keeperRef.current?.setBase(openNote(content).body),
+        // 처음 실패할 때만 알리고, 그 뒤로는 조용히 다시 시도한다.
+        onFirstError: (error) => toast.error(t("저장하지 못했어요. 잠시 뒤 다시 시도할게요: {message}", { message: errorText(error) })),
+      }),
+  );
 
   const editor = useEditor({
     extensions,
@@ -185,89 +200,30 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
         },
       },
     },
-    onUpdate: () => {
-      dirtyRef.current = true;
-      window.clearTimeout(timerRef.current);
-      timerRef.current = window.setTimeout(() => void flushRef.current(), SAVE_DELAY_MS);
-    },
+    onUpdate: () => saver.touch(),
   });
+  toFileRef.current = () => (!editor || editor.isDestroyed ? null : toFile());
   useReadAloudEditor(editor, isMain);
 
-  // 저장 실패와 바깥 변경 충돌. 둘 다 디스크에 쓰지 못한 내용이 남아 있다는 뜻이다.
-  const statusRef = useRef<SaveStatus>("loading");
-  statusRef.current = status;
-  const retryRef = useRef({ count: 0, timer: undefined as number | undefined });
-  const [conflict, setConflict] = useState<{ theirs: string } | null>(null);
-  const conflictRef = useRef(conflict);
-  conflictRef.current = conflict;
-
-  const scheduleRetry = () => {
-    const retry = retryRef.current;
-    window.clearTimeout(retry.timer);
-    const seconds = RETRY_SECONDS[Math.min(retry.count, RETRY_SECONDS.length - 1)]!;
-    retry.count++;
-    retry.timer = window.setTimeout(() => void flushRef.current(), seconds * 1000);
-  };
-
-  flushRef.current = async () => {
-    window.clearTimeout(timerRef.current);
-    window.clearTimeout(retryRef.current.timer);
-    // 충돌을 고를 때까지는 바깥 변경을 덮어쓰지 않는다.
-    if (!editor || editor.isDestroyed || !dirtyRef.current || conflictRef.current) return;
-    dirtyRef.current = false;
-    const next = serializeNote(frontmatterRef.current, toMarkdown());
-    if (next === lastSavedRef.current) {
-      setStatus("saved");
-      return;
-    }
-    setStatus("saving");
-    try {
-      // 마지막으로 읽거나 쓴 뒤에 다른 프로그램이 파일을 바꿨으면 쓰지 않고 고르게 한다.
-      const disk = await api.notes.read(path).catch(() => null);
-      if (disk !== null && disk !== lastSavedRef.current && disk !== next) {
-        dirtyRef.current = true;
-        setConflict({ theirs: disk });
-        setStatus("conflict");
-        return;
-      }
-      await api.notes.write(path, next);
-      lastSavedRef.current = next;
-      keeperRef.current?.setBase(splitFrontmatter(next).body);
-      retryRef.current.count = 0;
-      setStatus(dirtyRef.current ? "saving" : "saved");
-    } catch (error) {
-      dirtyRef.current = true;
-      setStatus("error");
-      // 처음 실패할 때만 알리고, 그 뒤로는 조용히 다시 시도한다.
-      if (retryRef.current.count === 0) toast.error(t("저장하지 못했어요. 잠시 뒤 다시 시도할게요: {message}", { message: error instanceof Error ? error.message : String(error) }));
-      scheduleRetry();
-    }
+  /** 디스크에서 읽은 내용을 화면에 넣는다. 사용자가 고친 것이 아니므로 저장하지 않는다. */
+  const load = (raw: string) => {
+    if (!editor) return;
+    const note = openNote(raw);
+    formatRef.current = note.format;
+    frontmatterRef.current = note.frontmatter;
+    setFrontmatter(note.frontmatter);
+    editor.commands.setContent(note.body, { contentType: "markdown", emitUpdate: false });
+    keeperRef.current ??= createSourceKeeper(editor);
+    keeperRef.current.setBase(note.body);
+    saver.loaded(raw);
+    if (isMain) syncPanels();
   };
 
   /** 충돌 고르기: mine이면 내 내용으로 덮어쓰고, theirs면 바깥 내용을 불러온다. */
   const resolveConflict = (choice: "mine" | "theirs") => {
-    const current = conflictRef.current;
-    if (!editor || !current) return;
-    if (choice === "theirs") {
-      const { frontmatter, body } = splitFrontmatter(current.theirs);
-      frontmatterRef.current = frontmatter;
-      setFrontmatter(frontmatter);
-      lastSavedRef.current = current.theirs;
-      dirtyRef.current = false;
-      editor.commands.setContent(body, { contentType: "markdown", emitUpdate: false });
-      keeperRef.current?.setBase(body);
-      if (isMain) syncPanels();
-      conflictRef.current = null;
-      setConflict(null);
-      setStatus("saved");
-      return;
-    }
-    // 바깥 내용을 마지막으로 읽은 것으로 보고 다시 저장한다.
-    lastSavedRef.current = current.theirs;
-    dirtyRef.current = true;
-    conflictRef.current = null;
-    setConflict(null);
-    void flushRef.current();
+    if (saver.conflict === null) return;
+    if (choice === "theirs") load(saver.conflict);
+    else void saver.keepMine();
   };
 
   // 글 내용 불러오기
@@ -278,15 +234,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
       .read(path)
       .then((raw) => {
         if (cancelled || editor.isDestroyed) return;
-        const { frontmatter, body } = splitFrontmatter(raw);
-        frontmatterRef.current = frontmatter;
-        setFrontmatter(frontmatter);
-        lastSavedRef.current = raw;
-        editor.commands.setContent(body, { contentType: "markdown", emitUpdate: false });
-        keeperRef.current ??= createSourceKeeper(editor);
-        keeperRef.current.setBase(body);
-        setStatus("saved");
-        if (isMain) syncPanels();
+        load(raw);
         if (raw === "" && isMain) editor.commands.focus("start");
         // 검색 결과에서 열었으면 찾은 단어로 이동
         const find = isMain ? useUiStore.getState().pendingFind : null;
@@ -296,7 +244,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
         }
       })
       .catch((error: unknown) => {
-        if (!cancelled) toast.error(t("글을 열지 못했어요: {message}", { message: error instanceof Error ? error.message : String(error) }));
+        if (!cancelled) toast.error(t("글을 열지 못했어요: {message}", { message: errorText(error) }));
       });
     return () => {
       cancelled = true;
@@ -310,7 +258,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
       addTags: (tags) => addTagsRef.current(tags),
       getFrontmatter: () => frontmatterRef.current,
       setFrontmatter: (next) => changeFrontmatterRef.current(next),
-      flush: () => flushRef.current(),
+      flush: () => saver.flush(),
     });
     useEditorBridge.getState().setBridge(bridge);
     // 첨부 패널이 보여줄 임베드 목록과 목차를 글이 바뀔 때마다 갱신한다.
@@ -372,14 +320,9 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
   const addTagsRef = useRef<(tags: string[]) => void>(() => {});
   addTagsRef.current = (tags) => {
     try {
-      const next = addFrontmatterTags(frontmatterRef.current, tags);
-      if (next === frontmatterRef.current) return;
-      frontmatterRef.current = next;
-      setFrontmatter(next);
-      dirtyRef.current = true;
-      void flushRef.current();
+      changeFrontmatter(addFrontmatterTags(frontmatterRef.current, tags));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      toast.error(errorText(error));
     }
   };
 
@@ -392,8 +335,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
     if (next === frontmatterRef.current) return;
     frontmatterRef.current = next;
     setFrontmatter(next);
-    dirtyRef.current = true;
-    void flushRef.current();
+    void saver.touchNow();
   };
   const changeFrontmatterRef = useRef(changeFrontmatter);
   changeFrontmatterRef.current = changeFrontmatter;
@@ -402,13 +344,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
     if (isMain) useEditorBridge.getState().setFrontmatter(frontmatter);
   }, [frontmatter, isMain]);
 
-  const changeGoal = (goal: WritingGoal | null) => {
-    const next = setFrontmatterLine(frontmatterRef.current, "goal", goal ? formatGoal(goal) : null);
-    frontmatterRef.current = next;
-    setFrontmatter(next);
-    dirtyRef.current = true;
-    void flushRef.current();
-  };
+  const changeGoal = (goal: WritingGoal | null) => changeFrontmatter(setFrontmatterLine(frontmatterRef.current, "goal", goal ? formatGoal(goal) : null));
 
   const applySpell = (replacement?: string) => {
     if (!editor || !spellTarget) return;
@@ -500,7 +436,8 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
   // 퇴고 중에는 본문 편집과 팝오버를 잠궈 퇴고 스냅샷이 틀어지지 않게 보호한다.
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    editor.setEditable(!reviseOverlay.active);
+    // 잠그고 푸는 것은 글을 고친 게 아니다. 알림을 보내면 글을 열기만 해도 저장이 돈다.
+    editor.setEditable(!reviseOverlay.active, false);
     if (reviseOverlay.active) {
       setSpellTarget(null);
       setBlockMenu(null);
@@ -542,7 +479,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
 
   // 글 이름을 바꾸면 본문 첫 제목이 글 제목과 같은지 다시 본다.
   useEffect(() => {
-    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta("refreshTitleEcho", true));
+    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(TITLE_ECHO_REFRESH, true));
   }, [editor, name]);
 
   // 색인이 바뀌면(글이 생기거나 지워지면) 없는 글로 가는 링크 표시를 다시 계산
@@ -552,8 +489,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
   }, [editor, indexEntries]);
 
   // 글을 바꾸거나 닫기 전에 저장 대기 중인 내용을 쓸 수 있게 등록
-  useEffect(() => registerFlusher(path, () => flushRef.current(), () => dirtyRef.current || statusRef.current === "error" || statusRef.current === "conflict"), [path]);
-  useEffect(() => () => window.clearTimeout(retryRef.current.timer), []);
+  useEffect(() => registerFlusher(path, () => saver.flush(), () => saver.unsaved), [path, saver]);
 
   // 명령 팔레트에서 "글 안에서 찾기"를 고르면 단축키를 받을 에디터가 찾기를 연다.
   const editorRequest = useUiStore((state) => state.editorRequest);
@@ -579,55 +515,37 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
 
   // 창을 닫을 때도 마지막 내용을 저장
   useEffect(() => {
-    const onHide = () => void flushRef.current();
+    const onHide = () => void saver.flush();
     window.addEventListener("pagehide", onHide);
     return () => {
       window.removeEventListener("pagehide", onHide);
-      window.clearTimeout(timerRef.current);
+      saver.dispose();
     };
   }, []);
 
   // 다른 프로그램(Obsidian, git 등)이 같은 파일을 바꿨을 때 반영
   const externalChange = useWorkspaceStore((state) => state.externalChange);
+  const loading = status === "loading";
   useEffect(() => {
-    const matched = Boolean(externalChange?.paths.includes(path));
-    if (!editor || (!matched && !deferredExternalRef.current)) return;
+    if (externalChange?.paths.includes(path)) deferredExternalRef.current = true;
     // 퇴고 진행 중에는 원문 스냅샷이 어긋나지 않도록 외부 변경 자동 덮어쓰기를 보류한다.
-    if (reviseOverlay.active) {
-      if (matched) deferredExternalRef.current = true;
-      return;
-    }
-    deferredExternalRef.current = false;
+    if (!editor || loading || reviseOverlay.active || !deferredExternalRef.current) return;
     let cancelled = false;
     api.notes
       .read(path)
       .then((raw) => {
-        if (cancelled || editor.isDestroyed || raw === lastSavedRef.current) return;
-        // 방금 우리가 쓴 내용이 뒤늦게 감지된 경우
-        if (raw === serializeNote(frontmatterRef.current, toMarkdown())) {
-          lastSavedRef.current = raw;
-          return;
-        }
-        // 아직 저장하지 않은 내 변경이 있으면 덮어쓰지도, 버리지도 않고 고르게 한다.
-        if (dirtyRef.current || statusRef.current === "error") {
-          setConflict({ theirs: raw });
-          setStatus("conflict");
-          return;
-        }
-        const { frontmatter, body } = splitFrontmatter(raw);
-        frontmatterRef.current = frontmatter;
-        setFrontmatter(frontmatter);
-        lastSavedRef.current = raw;
-        editor.commands.setContent(body, { contentType: "markdown", emitUpdate: false });
-        keeperRef.current?.setBase(body);
-        if (isMain) syncPanels();
+        // 읽는 사이 다른 글의 변경 알림이 와서 이 효과가 다시 돌면, 새로 읽는 쪽이 이어받는다.
+        if (cancelled || editor.isDestroyed) return;
+        deferredExternalRef.current = false;
+        if (saver.diskChanged(raw) !== "load") return;
+        load(raw);
         toast.info(t("다른 곳에서 바뀐 내용을 불러왔어요."));
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [editor, externalChange, path, reviseOverlay.active]);
+  }, [editor, externalChange, loading, path, reviseOverlay.active]);
 
   // 스크롤하면 목차에 지금 읽고 있는 제목을 표시한다 (한 프레임에 한 번만 계산).
   const scrollFrame = useRef<number | null>(null);
@@ -736,7 +654,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
         />
       )}
       {/* 떠 있는 목차와 겹치지 않게 아래 막대 바로 위에 띄운다. */}
-      {conflict && <ConflictBar mine={serializeNote(frontmatterRef.current, toMarkdown())} theirs={conflict.theirs} onResolve={resolveConflict} />}
+      {conflict !== null && <ConflictBar mine={toFile()} theirs={conflict} onResolve={resolveConflict} />}
       <footer
         className={cn(
           "flex min-w-0 items-center gap-3 border-t px-6 py-1.5 text-xs whitespace-nowrap text-muted-foreground transition-opacity @max-[28rem]:gap-1.5 @max-[28rem]:px-3 [&>*]:shrink-0",
@@ -758,7 +676,7 @@ export function NoteEditor({ path, name, pane = "main" }: NoteEditorProps) {
         </button>
         <ExportMenu editor={editor} path={path} name={name} getFrontmatter={() => frontmatterRef.current} getMarkdown={toMarkdown} isShortcutTarget={isShortcutTarget} />
         {status === "error" ? (
-          <button type="button" role="status" title={t("지금 다시 저장하기")} onClick={() => { retryRef.current.count = 0; void flushRef.current(); }} className="rounded px-1.5 py-0.5 text-destructive hover:bg-accent">
+          <button type="button" role="status" title={t("지금 다시 저장하기")} onClick={() => void saver.retryNow()} className="rounded px-1.5 py-0.5 text-destructive hover:bg-accent">
             {t(STATUS_LABEL[status])}
           </button>
         ) : (

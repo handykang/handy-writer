@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import { api } from "@/shared/api/handy-api";
 import { flushPath } from "@/shared/lib/pending-saves";
+import { errorText } from "@/shared/lib/error-text";
 
 /** 기록 화면의 한 장. 왼쪽이 오래된 것, 오른쪽 끝이 최신(또는 아직 커밋하지 않은 지금 내용)이다. */
 export interface HistorySlide {
@@ -92,7 +93,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => {
         set({ slides, index: slides.length - 1, status: "ready" });
         prefetch(slides.length - 1);
       } catch (error) {
-        if (get().path === path) set({ status: "error", error: error instanceof Error ? error.message : String(error) });
+        if (get().path === path) set({ status: "error", error: errorText(error) });
       }
     },
 

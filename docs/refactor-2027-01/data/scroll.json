@@ -1,0 +1,64 @@
+{
+  "kind": "scroll",
+  "runs": 7,
+  "longChars": 50000,
+  "load": [
+    5.1,
+    4.3
+  ],
+  "at": "2027-01-01T15:54:53.892Z",
+  "results": {
+    "전": {
+      "frame": {
+        "median": 8.3,
+        "min": 8.3,
+        "max": 8.3,
+        "n": 7
+      },
+      "frameP95": {
+        "median": 9.6,
+        "min": 9.4,
+        "max": 9.9,
+        "n": 7
+      },
+      "slow": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 7
+      },
+      "work": {
+        "median": 693.9,
+        "min": 484.5,
+        "max": 710.7,
+        "n": 7
+      }
+    },
+    "후": {
+      "frame": {
+        "median": 8.3,
+        "min": 8.3,
+        "max": 8.3,
+        "n": 7
+      },
+      "frameP95": {
+        "median": 9.7,
+        "min": 9.3,
+        "max": 10.2,
+        "n": 7
+      },
+      "slow": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "n": 7
+      },
+      "work": {
+        "median": 683.8,
+        "min": 501.8,
+        "max": 714.8,
+        "n": 7
+      }
+    }
+  }
+}

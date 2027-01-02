@@ -6,6 +6,7 @@ import { create } from "zustand";
 
 import { useWorkspaceStore } from "@/entities/note/model/use-workspace-store";
 import { api } from "@/shared/api/handy-api";
+import { errorText } from "@/shared/lib/error-text";
 
 const RELOAD_DELAY_MS = 200;
 
@@ -28,7 +29,7 @@ export const useNoteIndexStore = create<NoteIndexState>((set) => ({
       const entries = await api.index.get();
       set({ entries, resolve: createLinkResolver(entries) });
     } catch (error) {
-      toast.error(t("링크 정보를 읽지 못했어요: {error}", { error: error instanceof Error ? error.message : String(error) }));
+      toast.error(t("링크 정보를 읽지 못했어요: {error}", { error: errorText(error) }));
     }
   },
 }));

@@ -31,7 +31,7 @@
       "views": {
         "mac": {
           "image": "shots/manuscript.webp",
-          "checkedAt": "2026-12-27"
+          "checkedAt": "2027-01-02"
         }
       },
       "agent": {
@@ -69,7 +69,7 @@
       "views": {
         "mac": {
           "image": "shots/search.webp",
-          "checkedAt": "2026-12-27"
+          "checkedAt": "2027-01-02"
         }
       },
       "agent": {
@@ -107,7 +107,7 @@
       "views": {
         "mac": {
           "image": "shots/graph.webp",
-          "checkedAt": "2026-12-27"
+          "checkedAt": "2027-01-02"
         }
       },
       "agent": {
@@ -144,7 +144,7 @@
       "views": {
         "mac": {
           "image": "shots/git.webp",
-          "checkedAt": "2026-12-27"
+          "checkedAt": "2027-01-02"
         }
       },
       "agent": {

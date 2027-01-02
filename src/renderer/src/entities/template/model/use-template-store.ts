@@ -5,11 +5,7 @@ import { create } from "zustand";
 
 import { useWorkspaceStore } from "@/entities/note/model/use-workspace-store";
 import { api } from "@/shared/api/handy-api";
-
-function errorText(error: unknown) {
-  const raw = error instanceof Error ? error.message : String(error);
-  return raw.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
-}
+import { errorText } from "@/shared/lib/error-text";
 
 interface TemplateState {
   templates: Template[];

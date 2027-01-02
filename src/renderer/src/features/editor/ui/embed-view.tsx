@@ -13,6 +13,7 @@ import { loadNoteEmbed, type NoteEmbedResult } from "../lib/note-embed";
 import { useEmbedStore } from "@/entities/note/model/use-embed-store";
 import { useUiStore } from "@/entities/note/model/use-ui-store";
 import { useT } from "@/shared/i18n/locale-store";
+import { errorText } from "@/shared/lib/error-text";
 
 /** 다른 글(또는 그 글의 한 절)을 읽기 전용으로 펼쳐 보여 준다. 그 글이 저장되면 다시 읽는다. */
 function NoteEmbed({ target }: { target: string }) {
@@ -79,7 +80,7 @@ function ImageCopyButton({ path }: { path: string }) {
       onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
       onClick={(event) => {
         event.stopPropagation();
-        api.attachments.copyImage(path).then(() => setCopied(true), (error: unknown) => toast.error(t("그림을 복사하지 못했어요: {message}", { message: error instanceof Error ? error.message : String(error) })));
+        api.attachments.copyImage(path).then(() => setCopied(true), (error: unknown) => toast.error(t("그림을 복사하지 못했어요: {message}", { message: errorText(error) })));
       }}
     >
       {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
